@@ -171,7 +171,7 @@ button:disabled {
 
 /* VOICE */
 
-#voiceToggle {
+:is(#voiceToggle, #musicToggle) {
     min-width: 150px;
     height: 42px;
 
@@ -192,7 +192,7 @@ button:disabled {
     user-select: none;
 }
 
-#voiceToggle:hover {
+:is(#voiceToggle, #musicToggle):hover {
     background: rgba(0, 0, 0, 0.9);
 }
 
@@ -1941,7 +1941,7 @@ button:disabled {
         font-size: 15px;
     }
 
-    #voiceToggle {
+    :is(#voiceToggle, #musicToggle) {
         min-width: auto;
         height: 36px;
 
@@ -2848,15 +2848,17 @@ button:disabled {
   border: 0;
   box-shadow: none;
 }
+#miniGameSceneNumber { padding: 6px 8px; border-radius: 8px; color: #fff; font: 600 13px system-ui, sans-serif; }
+#miniGameSceneNumber,
 #sceneTimer,
-#voiceToggle {
+:is(#voiceToggle, #musicToggle) {
   background: rgba(8, 33, 27, .55);
   border: 1px solid rgba(119, 209, 163, .24);
   box-shadow: none;
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
 }
-#voiceToggle:hover { background: rgba(19, 75, 53, .75); }
+:is(#voiceToggle, #musicToggle):hover { background: rgba(19, 75, 53, .75); }
 @media (max-width: 767px) {
   .snitch-mystery {
     inset: 0;
@@ -2865,7 +2867,7 @@ button:disabled {
   }
   .top-right-controls { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); gap: 6px; }
   #sceneTimer { min-width: 66px; height: 36px; padding: 6px 8px; font-size: 14px; }
-  #voiceToggle { min-width: 0; height: 36px; padding: 6px 9px; font-size: 12px; }
+  :is(#voiceToggle, #musicToggle) { min-width: 0; height: 36px; padding: 6px 9px; font-size: 12px; }
 }
 
 
@@ -2896,7 +2898,7 @@ button:disabled {
   z-index: 8;
   height: 100dvh;
   overflow: hidden;
-  background: linear-gradient(#06140d55, #06140d88), url("/assets/backgrounds/NewYearBG/hallway.png") center / cover no-repeat;
+  background: linear-gradient(#07112233, #07112277), url("/assets/backgrounds/NewYearBG/Snitch_catching_hall_tech_new_year.png") center / cover no-repeat;
   color: #e4ffed;
   text-align: center;
   padding: 74px 4vw 20px;
@@ -3188,7 +3190,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 70px 18px 24px;
-  background: linear-gradient(rgba(4, 18, 12, .35), rgba(4, 18, 12, .7)), url("/assets/backgrounds/NewYearBG/hallway.png") center / cover no-repeat;
+  background: linear-gradient(#07112233, #07112277), url("/assets/backgrounds/NewYearBG/hall_error_tech_new_year.png") center / cover no-repeat;
   color: #eafff0;
   overflow: hidden;
 }
@@ -3235,7 +3237,7 @@ button:disabled {
   display: flex; align-items: center; justify-content: center;
   padding: 65px 14px 18px; overflow: hidden;
   color: #eafff0;
-  background: linear-gradient(rgba(3,20,12,.3),rgba(3,20,12,.72)), url("/assets/backgrounds/NewYearBG/hallway.png") center / cover no-repeat;
+  background: linear-gradient(rgba(3,20,12,.3),rgba(3,20,12,.72)), url("/assets/backgrounds/NewYearBG/requirements_room_tech_new_year.png") center / cover no-repeat;
 }
 .cloak-search.hidden { display: none !important; }
 .cloak-card {
@@ -3246,29 +3248,58 @@ button:disabled {
 }
 .cloak-card h1 { color: #adf7c8; font-size: clamp(22px, 3vw, 34px); margin: 0 0 8px; }
 .cloak-card p { margin: 8px 0 14px; }
-.cloak-zones { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-.cloak-zone {
-  position: relative; min-width: 0; height: clamp(105px, 22vh, 210px);
-  border: 2px solid rgba(126,204,156,.48); border-radius: 12px;
-  background: radial-gradient(ellipse at 45% 45%,rgba(62,131,91,.25),transparent 65%), repeating-linear-gradient(135deg,rgba(139,213,163,.045) 0 2px,transparent 2px 15px), #0c2a1b;
-  color: #c9f9d9; cursor: pointer; overflow: hidden;
+.cloak-board {
+    position: relative;
+    width: min(100%, clamp(175px, 55dvh, 500px));
+    aspect-ratio: 1;
+    margin: auto;
+    overflow: hidden;
+    border: 1px solid #7ecb9b;
+    border-radius: 12px;
 }
-.cloak-rune { display: block; font-size: clamp(45px,8vw,85px); line-height: 1; opacity: .65; text-shadow: 0 0 12px #71cda17a; }
-.cloak-zone-2 .cloak-rune { filter: blur(2.5px); opacity: .35; transform: skew(-9deg,5deg) scale(1.1); text-shadow: 8px 0 9px #b9ffe5a0, -7px 0 10px #b9ffe56b; }
-.cloak-zone-2::before { content: ""; position: absolute; inset: 12% 26%; border-radius: 48%; border: 1px solid rgba(206,255,228,.2); transform: skew(-12deg); pointer-events: none; }
-.cloak-zone-label { position: absolute; bottom: 9px; left: 0; right: 0; font-size: 14px; }
-.cloak-zone.selected { border-color: #7effac; box-shadow: inset 0 0 0 2px #7effac44; }
-.cloak-zone.selected::after { content: "✓"; position: absolute; top: 8px; right: 12px; font-size: 23px; color: #a9ffc7; }
-.cloak-zone:focus-visible { outline: 3px solid #a9ffc7; }
+.cloak-board img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cloak-zones {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.cloak-zone {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    border: 1px solid #c9f9d94c;
+    padding: 6px 4px;
+    background: linear-gradient(transparent 75%, #061b12c9);
+    color: #effff4;
+    font: 600 clamp(12px, 2.2vw, 15px) system-ui, sans-serif;
+    cursor: pointer;
+}
+.cloak-zone.selected { box-shadow: inset 0 0 0 3px #7effac; }
+.cloak-zone:focus-visible { outline: 3px solid #a9ffc7; outline-offset: -4px; }
+.cloak-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.cloak-actions button {
+    min-height: 44px;
+    border: 1px solid #7ecb9b;
+    border-radius: 8px;
+    padding: 6px 12px;
+    background: #193d2d;
+    color: #effff4;
+    font: 600 14px system-ui, sans-serif;
+    cursor: pointer;
+}
+#cloakConfirm { background: #285d43; }
 .cloak-feedback { min-height: 22px; font-size: 14px; color: #c7efd2; }
 @media (max-width: 540px) {
-  .cloak-search { padding: 55px 8px 8px; }
-  .cloak-zones { gap: 7px; }
-  .cloak-zone { height: clamp(95px, 21vh, 165px); }
+    .cloak-search { padding: 55px 8px 8px; }
+    .cloak-card { padding: 10px; }
+    .cloak-card p { margin: 6px 0 8px; }
 }
 
 /* Potion recipe challenge */
-.potion-recipe { position:fixed; inset:0; z-index:35; display:flex; align-items:center; justify-content:center; padding:22px; background:linear-gradient(145deg,rgba(2,24,18,.8),rgba(3,38,27,.72)),url("/assets/backgrounds/NewYearBG/hallway.png") center/cover; color:#f4f9ed; }
+.potion-recipe { position:fixed; inset:0; z-index:35; display:flex; align-items:center; justify-content:center; padding:22px; background:linear-gradient(145deg,rgba(2,24,18,.8),rgba(3,38,27,.72)),url("/assets/backgrounds/NewYearBG/potion_laboratory_tech_new_year.png") center/cover; color:#f4f9ed; }
 .potion-recipe.hidden { display:none!important; }
 .potion-card { width:min(860px,95vw); max-height:90vh; overflow:auto; padding:clamp(20px,4vw,42px); border:1px solid #8fd4a1; border-radius:22px; background:rgba(5,40,30,.92); text-align:center; box-shadow:0 22px 80px rgba(0,0,0,.4); }
 .potion-symbol { font-size:46px; color:#b9e7b8; }
@@ -3288,7 +3319,7 @@ button:disabled {
 .potion-parchment.hidden,.potion-ingredients.hidden {display:none!important}
 
 /* Negative testing of Felix Felicis */
-.potion-negative { position:fixed; inset:0; z-index:35; display:flex; justify-content:center; align-items:center; padding:22px; background:linear-gradient(140deg,rgba(4,23,17,.84),rgba(4,39,29,.75)),url("/assets/backgrounds/NewYearBG/hallway.png") center/cover; color:#f5f9eb; }
+.potion-negative { position:fixed; inset:0; z-index:35; display:flex; justify-content:center; align-items:center; padding:22px; background:linear-gradient(140deg,rgba(4,23,17,.84),rgba(4,39,29,.75)),url("/assets/backgrounds/NewYearBG/potion_laboratory_tech_new_year.png") center/cover; color:#f5f9eb; }
 .potion-negative.hidden {display:none!important}
 .potion-negative-card {width:min(900px,96vw);max-height:92vh;overflow:auto;text-align:center;padding:clamp(18px,3vw,34px);background:rgba(6,40,30,.94);border:1px solid #90c69a;border-radius:22px;box-shadow:0 24px 70px rgba(0,0,0,.5)}
 .potion-negative-cauldron {font-size:52px;filter:drop-shadow(0 0 12px #9ef6b3);animation:potion-bubble 2.2s ease-in-out infinite}
@@ -3302,14 +3333,12 @@ button:disabled {
 @media(max-width:620px){.potion-negative-options{grid-template-columns:1fr;gap:8px}.potion-negative-option{min-height:54px;padding:10px;font-size:14px}.potion-negative-cauldron{font-size:34px}}
 
 /* Hogwarts finale: secret numbered spell words */
-.tree-spell{position:fixed;inset:0;z-index:36;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,rgba(10,22,38,.92),rgba(17,43,36,.9));color:#fff}
+.tree-spell{position:fixed;inset:0;z-index:36;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(#07112233,#07112277),url("/assets/backgrounds/NewYearBG/hall_error_tech_new_year.png") center / cover no-repeat;color:#fff}
 .tree-spell.hidden{display:none!important}
 .tree-spell-card{width:min(800px,96vw);max-height:94vh;overflow:auto;text-align:center;padding:clamp(18px,4vw,40px);border:1px solid #c7a765;border-radius:20px;background:#142b2a;box-shadow:0 25px 80px #0009}
-.tree-visual{font-size:64px;filter:drop-shadow(0 0 15px #f9d774)}
 .tree-spell-card h1{font-size:clamp(28px,5vw,45px);margin:8px 0}
 .tree-spell-card p{line-height:1.6}
-.tree-word-parts{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:22px 0}
-.tree-word-card{display:flex;flex-direction:column;gap:10px;min-width:130px;padding:18px;border:1px solid #d2b16b;border-radius:14px;background:#2a433e}
+.tree-word-card{display:flex;width:fit-content;margin:22px auto;flex-direction:column;gap:10px;min-width:130px;padding:18px;border:1px solid #d2b16b;border-radius:14px;background:#2a433e}
 .tree-word-card strong{font-size:20px;color:#ffe7a3}
 .tree-word-card span{font-size:14px}
 #treeSpellForm{display:flex;flex-direction:column;gap:12px;margin-top:20px}
@@ -3317,53 +3346,104 @@ button:disabled {
 #treeSpellInput{padding:14px;border-radius:9px;font:inherit}
 #treeSpellForm button{padding:14px;border-radius:10px;background:#cfa957;color:#192a22;font:inherit;font-weight:700;cursor:pointer}
 
-/* 2027 holiday graphic novel: all assets are explicitly labeled placeholders */
+/* 2027 holiday graphic novel */
 .visual-novel{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;justify-content:space-between;color:#fff;font-family:Georgia,serif;background:#121c31;overflow:hidden}
 .visual-novel.hidden{display:none!important}
-.vn-background{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,#40577a 0%,#18233b 57%,#0a101f 100%);display:flex;align-items:flex-start;justify-content:center;padding:100px 20px 0;pointer-events:none}
-.vn-background span{border:2px dashed #91a8c8;padding:16px 22px;border-radius:12px;color:#c9d9ec;font:600 15px/1.4 system-ui,sans-serif;text-align:center;max-width:650px}
+.vn-background{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,#40577a 0%,#18233b 57%,#0a101f 100%);pointer-events:none}
 .vn-top{position:relative;z-index:2;display:flex;justify-content:space-between;gap:16px;padding:24px 30px;background:linear-gradient(#0b1427dd,transparent);font:600 15px system-ui,sans-serif}
 .vn-characters{position:relative;z-index:1;display:flex;justify-content:center;align-items:flex-end;gap:12px;flex:1;min-height:0;padding:12px 20px 0}
 .vn-character{display:flex;align-items:center;justify-content:center;white-space:pre-line;text-align:center;font:700 15px/1.5 system-ui,sans-serif;color:#d4d7e5;border:2px dashed #8592ad;border-radius:70px 70px 12px 12px;background:linear-gradient(#3d4663,#1e2841);width:min(22vw,190px);height:clamp(130px,30vh,290px);opacity:.55;transition:opacity .2s,transform .2s}
 .vn-character.active{opacity:1;border-color:#ffd985;color:#fff3cc;transform:translateY(-8px);box-shadow:0 0 24px #f5ca7a55}
-.vn-prop{position:relative;z-index:2;align-self:center;padding:8px 18px;border:2px dashed #e8c77b;border-radius:10px;background:#302b35dd;color:#ffdc8c;font:600 14px system-ui,sans-serif}
-.vn-prop:empty{display:none}
 .vn-dialogue{position:relative;z-index:3;margin:12px auto 24px;width:min(1100px,94vw);min-height:180px;background:#091224ed;border:2px solid #c7a566;border-radius:14px;padding:20px 26px;box-shadow:0 12px 45px #0009}
 .vn-speaker{color:#f5d18a;font:700 21px system-ui,sans-serif;margin-bottom:10px}
 .vn-text{font-size:clamp(17px,2.1vw,24px);line-height:1.5;min-height:65px}
-.vn-controls{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:14px;font:14px system-ui,sans-serif;color:#a8bad1}
 #vnNext{border:1px solid #f2d69c;border-radius:8px;padding:12px 22px;background:#b58a44;color:#111e2e;font:700 16px system-ui,sans-serif;cursor:pointer}
 #vnNext:disabled{opacity:.5;cursor:default}
-@media(max-width:620px){.vn-top{padding:15px;font-size:12px}.vn-background{padding-top:80px}.vn-background span{font-size:12px}.vn-characters{gap:5px;padding:0 8px}.vn-character{font-size:10px;width:23vw;height:clamp(95px,22vh,175px)}.vn-dialogue{margin:8px auto 12px;padding:15px;min-height:190px}.vn-speaker{font-size:17px}.vn-text{font-size:17px}.vn-prop{font-size:11px}}
+@media(max-width:620px){.vn-top{padding:15px;font-size:12px}.vn-characters{gap:5px;padding:0 8px}.vn-character{font-size:10px;width:23vw;height:clamp(95px,22vh,175px)}.vn-dialogue{margin:8px auto 12px;padding:15px;min-height:190px}.vn-speaker{font-size:17px}.vn-text{font-size:17px}}
 
-.tree-house-chat{margin:20px auto;max-width:680px;text-align:left;border:1px solid #8aab98;border-radius:12px;padding:12px;background:#102e28}
-.tree-house-chat h3{margin:0 0 10px}
-.tree-chat-messages{height:140px;overflow:auto;background:#091b18;padding:8px 12px;border-radius:8px}
-.tree-chat-messages p{margin:6px 0;font:14px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
-#treeChatForm{display:flex;gap:8px;margin-top:10px}
-#treeChatInput{flex:1;min-width:0;padding:10px;border-radius:7px}
-#treeChatForm button{border:0;border-radius:7px;padding:10px;background:#cfa957;color:#1c2c21;font-weight:700}
 
-.vn-join-placeholder{margin:12px auto;padding:14px;border:2px dashed #9bacc9;border-radius:12px;background:#1b2d48;color:#dbe5f9;max-width:500px;font:600 14px system-ui,sans-serif}
-.vn-hat-placeholder{display:flex;flex-direction:column;align-items:center;gap:8px;margin:12px auto;padding:16px;border:2px dashed #d1b578;border-radius:12px;max-width:350px;font-size:56px;background:#293246}
-.vn-hat-placeholder span{font:600 14px/1.4 system-ui,sans-serif;color:#ffe4a6;text-align:center}
 
 .vn-nav{display:flex;align-items:center;gap:10px}
 #vnPrev{border:1px solid #9aaac5;border-radius:8px;padding:12px 18px;background:#263b59;color:#e7efff;font:700 16px system-ui,sans-serif;cursor:pointer}
 #vnPrev:disabled{opacity:.4;cursor:default}
-.vn-vote{border-top:1px solid #6f7790;padding-top:10px;margin-top:12px}
-.vn-vote.hidden{display:none!important}
-.vn-vote h3{margin:0 0 10px;color:#f6dba6;font:700 16px system-ui,sans-serif}
-.vn-vote-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.vn-vote-options button{padding:12px 6px;border:1px solid #b5a47e;border-radius:8px;background:#253954;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer}
-.vn-vote-options button.selected{background:#d0a651;color:#19253a;border-color:#ffebad}
-#vnVoteStatus{font:13px system-ui,sans-serif;color:#d6e3ff;margin:9px 0 0}
-.visual-novel:has(.vn-vote:not(.hidden)) .vn-dialogue{max-height:55vh;overflow:auto}
-@media(max-width:620px){.vn-vote-options{grid-template-columns:repeat(2,minmax(0,1fr))}.vn-nav{gap:5px}#vnPrev,#vnNext{padding:10px;font-size:13px}}
+.vn-vote {
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+    width: min(730px, 92vw);
+    margin: auto;
+    padding: 10px 0;
+}
+
+.vn-vote-title {
+    margin: 0 0 14px;
+    color: #f5d18a;
+    font: 700 clamp(18px, 3vw, 28px)/1.25 system-ui, sans-serif;
+    text-align: center;
+}
+
+.vn-vote-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(6px, 1.5vw, 14px);
+}
+
+.vn-vote-options button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 5px;
+    border: 1px solid #b5a47e;
+    border-radius: 12px;
+    background: #14263aef;
+    color: #fff;
+    font: 600 clamp(11px, 1.7vw, 15px)/1.25 system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.vn-vote-options img {
+    display: block;
+    width: 100%;
+    height: clamp(76px, 24vh, 200px);
+    object-fit: contain;
+    object-position: center bottom;
+}
+
+.vn-vote-options button.selected {
+    background: #176442;
+}
+
+.vn-vote-options button:focus-visible {
+    outline: 2px solid #ffebad;
+    outline-offset: 2px;
+}
+
+#vnVoteStatus {
+    min-height: 1.25em;
+    margin: 6px 0 0;
+    color: #d6e3ff;
+    font: 13px system-ui, sans-serif;
+    text-align: center;
+}
+
+.visual-novel:has(.vn-vote:not(.hidden)) {
+    justify-content: flex-start;
+    overflow-y: auto;
+}
+
+.visual-novel:has(.vn-vote:not(.hidden)) > .vn-dialogue {
+    flex-shrink: 0;
+    margin-top: 0;
+}
+
+@media (max-width: 620px) {
+    .vn-nav { gap: 5px; }
+    #vnPrev, #vnNext { padding: 10px; font-size: 13px; }
+}
 
 /* Bugwarts character art and background photography */
 .vn-background{background-size:cover;background-position:center center;background-repeat:no-repeat}
-.vn-background span:empty{display:none}
 .vn-characters{pointer-events:none;gap:clamp(4px,1vw,18px);padding-bottom:0}
 .vn-character{position:relative;flex:0 1 min(22vw,250px);width:min(22vw,250px);height:min(56vh,540px);min-width:0;border:0;border-radius:0;background:transparent;opacity:.5;filter:brightness(.55) saturate(.65);box-shadow:none;transition:opacity .2s,transform .2s,filter .2s}
 .vn-character img{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom center;filter:drop-shadow(0 8px 14px #0008)}
@@ -3388,6 +3468,75 @@ button:disabled {
  .vn-dialogue .vn-text{font-size:15px}
 }
 
+#visualNovel > .vn-dialogue {
+    padding: 0;
+    --portrait-overhang: clamp(22px, 5dvh, 46px);
+    height: clamp(156px, 32dvh, 235px);
+    min-height: 0;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+#visualNovel .vn-dialogue-content {
+    height: 100%;
+    gap: 0;
+    min-height: 0;
+}
+
+#visualNovel .vn-dialogue-body {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-self: stretch;
+    padding: clamp(8px, 1.5vw, 16px) clamp(10px, 2vw, 22px);
+}
+
+#visualNovel #vnCharacters {
+    align-self: stretch;
+    flex: 0 0 clamp(86px, 27vw, 290px);
+    min-height: 0;
+    height: auto;
+    overflow: visible;
+}
+
+#vnCharacters .vn-character {
+    position: absolute;
+    inset: calc(-1 * var(--portrait-overhang)) 0 0;
+    height: auto;
+}
+
+#vnCharacters .vn-character img {
+    object-fit: contain;
+    object-position: center bottom;
+    border-bottom-left-radius: 12px;
+}
+
+#visualNovel .vn-speaker {
+    margin-bottom: 4px;
+}
+
+#visualNovel .vn-text {
+    min-height: 0;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+#visualNovel .vn-nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: 6px;
+}
+
+#vnProgress {
+    color: #a8bad1;
+    white-space: nowrap;
+    font: 14px system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+#visualNovel :is(#vnPrev, #vnNext) {
+    padding: 6px clamp(6px, 1.2vw, 14px);
+}
+
 /* Bugwarts welcome and pre-game waiting screens */
 #joinScreen,#waitingScreen{position:relative;isolation:isolate;overflow:hidden;min-height:min(760px,90vh);border-radius:16px;padding:clamp(18px,3vw,40px);background:#0b1628;color:#fff}
 #joinScreen::before,#waitingScreen::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#06101bbb,#071321cc),url("/assets/backgrounds/NewYearBG/hall_tech_new_year.png") center/cover no-repeat}
@@ -3402,5 +3551,263 @@ button:disabled {
 #joinScreen #joinButton{display:block;margin:0 auto}
 .bugwarts-waiting-scene{max-width:1000px;margin:auto;text-align:center}
 .bugwarts-waiting-message{font-size:clamp(16px,2vw,21px);margin-top:22px}
-#waitingScreen.bugwarts-classic-waiting .bugwarts-entry-dialogue{display:none}
 @media(max-width:620px){#joinScreen,#waitingScreen{padding:14px;min-height:85vh}.bugwarts-entry-dialogue{padding:12px;gap:10px}.bugwarts-entry-portrait{flex-basis:clamp(80px,28vw,120px);width:clamp(80px,28vw,120px);height:clamp(130px,24vh,190px)}.bugwarts-entry-copy{font-size:15px}.bugwarts-entry-copy strong{font-size:16px}}
+
+#waitingScreen:not(.bugwarts-classic-waiting) .bugwarts-waiting-scene {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(min(760px, 90vh) - 2 * clamp(18px, 3vw, 40px));
+}
+
+.bugwarts-waiting-crest {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 6px 0;
+}
+
+.bugwarts-waiting-crest img {
+    display: block;
+    width: min(100%, clamp(150px, 39vh, 340px));
+    height: auto;
+    filter: drop-shadow(0 8px 16px #0009);
+}
+
+#waitingScreen:not(.bugwarts-classic-waiting) .bugwarts-waiting-message {
+    margin: 0 auto 10px;
+    font-size: clamp(14px, 2vw, 18px);
+}
+
+#waitingScreen:not(.bugwarts-classic-waiting) .loader,
+#waitingScreen.bugwarts-classic-waiting .bugwarts-waiting-crest,
+#waitingScreen.bugwarts-classic-waiting .bugwarts-waiting-dialogue {
+    display: none;
+}
+
+.bugwarts-waiting-dialogue.vn-dialogue {
+    width: 100%;
+    margin: 0;
+    text-align: left;
+}
+
+.bugwarts-waiting-dialogue .vn-characters {
+    height: clamp(100px, 17vh, 155px);
+}
+
+.bugwarts-waiting-dialogue .vn-dialogue-content,
+.bugwarts-waiting-dialogue .vn-text {
+    min-height: 0;
+}
+
+@media (max-width: 620px) {
+    #waitingScreen:not(.bugwarts-classic-waiting) .bugwarts-waiting-scene {
+        min-height: calc(85vh - 28px);
+    }
+    .bugwarts-waiting-dialogue.vn-dialogue {
+        min-height: 0;
+    }
+}
+
+#musicToggle[aria-pressed="false"] { opacity: .65; }
+@media (max-width: 420px) { #musicToggle { font-size: 0; } #musicToggle::before { content: "♫"; font-size: 16px; } }
+
+#resultsScreen.house-results {
+    color: #fff3d7;
+    background:
+        linear-gradient(180deg, #12162083, #11141eed 75%),
+        url("/assets/backgrounds/NewYearBG/hall_tech_fixed_new_year.png") center / cover no-repeat;
+}
+
+.house-results #resultsList {
+    width: min(100%, 1050px);
+    max-width: none;
+    margin-top: 16px;
+}
+
+.house-results-winner {
+    margin: 0 0 24px;
+    color: #ffe2a0;
+    text-align: center;
+    font: 700 clamp(19px, 3vw, 29px)/1.25 Georgia, serif;
+}
+
+.house-results-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: clamp(12px, 2.5vw, 24px);
+}
+
+.house-results-card {
+    --house-accent: #ffd28b;
+    --house-tint: #481e28;
+    overflow: hidden;
+    border: 1px solid var(--house-accent);
+    border-radius: 16px;
+    background: #101725f5;
+    box-shadow: 0 16px 35px #0a0d1666;
+}
+
+.house-results-card[data-house="slytherin"] {
+    --house-accent: #9cddb2;
+    --house-tint: #173c36;
+}
+
+.house-results-card[data-house="ravenclaw"] {
+    --house-accent: #aacafa;
+    --house-tint: #233b61;
+}
+
+.house-results-card[data-house="hufflepuff"] {
+    --house-accent: #ffe096;
+    --house-tint: #4a3b24;
+}
+
+.house-results-header {
+    display: grid;
+    grid-template-columns: clamp(48px, 8vw, 76px) minmax(0, 1fr);
+    grid-template-areas: "crest house" "crest total";
+    align-items: center;
+    column-gap: 14px;
+    padding: 14px 18px;
+    background: linear-gradient(110deg, var(--house-tint), #151c2d);
+}
+
+.house-results-header img {
+    grid-area: crest;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+}
+
+.house-results-name {
+    grid-area: house;
+    align-self: end;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: 700 clamp(19px, 2.6vw, 26px)/1.2 Georgia, serif;
+}
+
+.house-results-total {
+    grid-area: total;
+    align-self: start;
+    margin: 4px 0 0;
+    color: var(--house-accent);
+    font-weight: 700;
+}
+
+.house-results-card table {
+    width: 100%;
+    border-collapse: collapse;
+    color: #f3ead9;
+}
+
+.house-results-card th,
+.house-results-card td {
+    padding: 10px 18px;
+    border-top: 1px solid #ede2cc1f;
+    text-align: left;
+}
+
+.house-results-card thead th {
+    color: #d3cabb;
+    font-size: 13px;
+}
+
+.house-results-card tbody th {
+    overflow-wrap: anywhere;
+    font-weight: 500;
+}
+
+.house-results-card :is(th, td):last-child:not([colspan]) {
+    width: 1%;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Compact results shown alongside the closing dialogue. */
+.vn-awards {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: min(94vw, 820px);
+    margin: 0 auto;
+    padding: 8px 0 12px;
+    overflow-y: auto;
+}
+
+.visual-novel:has(.vn-awards:not(.hidden)) > .vn-dialogue {
+    margin-top: var(--portrait-overhang);
+}
+
+.vn-awards .house-results-winner {
+    flex-shrink: 0;
+    margin: 0 0 10px;
+    text-shadow: 0 2px 6px #000;
+}
+
+.vn-awards .house-results-grid {
+    flex-shrink: 0;
+    gap: 8px;
+}
+
+.vn-awards .house-results-header {
+    width: 100%;
+    border: 0;
+    grid-template-columns: clamp(32px, 7vw, 56px) minmax(0, 1fr);
+    gap: 3px 8px;
+    padding: 8px;
+    color: #fff3d7;
+    text-align: left;
+    cursor: pointer;
+}
+
+.vn-awards .house-results-header:is(:focus-visible, [aria-expanded="true"]) {
+    outline: 2px solid var(--house-accent);
+    outline-offset: -3px;
+}
+
+.vn-awards .house-results-header[aria-expanded="false"] .house-results-total::after {
+    content: " ▾";
+}
+
+.vn-awards .house-results-header[aria-expanded="true"] .house-results-total::after {
+    content: " ▴";
+}
+
+.vn-awards .house-results-name {
+    font-size: clamp(14px, 2.4vw, 21px);
+}
+
+.vn-awards .house-results-total {
+    margin: 0;
+    font-size: 13px;
+}
+
+.vn-award-details {
+    flex: 1;
+    min-height: 100px;
+    margin-top: 8px;
+    overflow-y: auto;
+}
+
+.vn-award-details th,
+.vn-award-details td {
+    padding: 7px 12px;
+}
+
+.vn-award-details thead th {
+    position: sticky;
+    top: 0;
+    background: var(--house-tint);
+}
+
+@media (max-width: 640px) {
+    .house-results .house-results-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

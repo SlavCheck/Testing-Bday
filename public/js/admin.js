@@ -95,6 +95,21 @@ const adminStatus =
 
 
 const ADMIN_SESSION_KEY = "testingBday_adminSession";
+const scenePanel = document.getElementById("devScenePanel");
+const currentSceneLabel = document.getElementById("adminCurrentScene");
+const nextSceneButton = document.getElementById("nextSceneButton");
+let adminSceneId = null;
+
+function updateSceneControls(scene, status) {
+    adminSceneId = scene?.id ?? null;
+    scenePanel.disabled = status !== "playing" || !adminSceneId;
+    const story = scene?.storyScene;
+    currentSceneLabel.textContent = story ? "Сцена " + story.number + " / " + story.total + " · " + story.title
+        : scene?.title || "";
+    nextSceneButton.textContent = story?.final ? "Завершить игру"
+        : story?.continues ? "Следующий этап" : "Следующая сцена";
+}
+
 function showAdminGame(gameId, status = "lobby", gameType = "harry-potter") {
     adminGameTypeLabel.textContent = GAME_MODE_LABELS[gameType] || GAME_MODE_LABELS["harry-potter"];
     showGameTeamCards(gameType);
@@ -122,7 +137,25 @@ socket.on("connect", () => {
         if (session.gameId && session.adminToken) socket.emit("admin:restore_game", session);
     } catch { localStorage.removeItem(ADMIN_SESSION_KEY); }
 });
-socket.on("admin:game_restored", ({ gameId, status, gameType }) => showAdminGame(gameId, status, gameType));
+socket.on("admin:game_restored", ({ gameId, status, gameType, scene, storyNavigation }) => {
+    populateSceneSelect(storyNavigation);
+    showAdminGame(gameId, status, gameType);
+    updateSceneControls(scene, status);
+});
+socket.on("disconnect", () => { scenePanel.disabled = true; });
+socket.on("game:finished", () => {
+    updateSceneControls(null, "finished");
+    pauseGameButton.classList.add("hidden");
+    adminStatus.textContent = "Игра завершена";
+});
+nextSceneButton.addEventListener("click", () => {
+    nextSceneButton.disabled = true;
+    socket.timeout(5000).emit("admin:next_scene", { sceneId: adminSceneId }, (error, result) => {
+        nextSceneButton.disabled = false;
+        document.getElementById("devSceneStatus").textContent =
+            error ? "Сервер не ответил. Проверьте текущую сцену." : (result?.message || "");
+    });
+});
 socket.on("admin:restore_error", ({ message }) => {
     localStorage.removeItem(ADMIN_SESSION_KEY);
     createGameSection.classList.remove("hidden");
@@ -155,7 +188,8 @@ createClassicGameButton.addEventListener("click", () => createGameOfType("classi
 // GAME CREATED
 // ==================================================
 
-socket.on("admin:game_created", ({ gameId, gameType, adminToken }) => {
+socket.on("admin:game_created", ({ gameId, gameType, adminToken, storyNavigation }) => {
+    populateSceneSelect(storyNavigation);
     localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ gameId, adminToken }));
     showAdminGame(gameId, "lobby", gameType);
 });
@@ -164,7 +198,7 @@ socket.on("admin:game_created", ({ gameId, gameType, adminToken }) => {
 // LOBBY UPDATE
 // ==================================================
 
-socket.on("lobby:update", ({ players, gameType }) => {
+socket.on("lobby:update", ({ players, gameType, status }) => {
     if (gameType) showGameTeamCards(gameType);
     playerCountElement.textContent = players.length;
     const counts = Object.fromEntries(Object.keys(HOUSE_NAMES).map(id => [id, 0]));
@@ -192,6 +226,31 @@ socket.on("lobby:update", ({ players, gameType }) => {
             }
         });
         row.append(name, house, kick);
+        if (status === "lobby" && currentAdminGameType !== "classic") {
+            const select = document.createElement("select");
+            select.className = "player-team";
+            select.setAttribute("aria-label", `Факультет игрока ${player.nickname}`);
+            for (const [id, label] of Object.entries(HOUSE_NAMES)) {
+                select.add(new Option(label, id));
+            }
+            select.value = player.house;
+            select.addEventListener("change", () => {
+                select.disabled = true;
+                socket.timeout(5000).emit("admin:set_player_house", {
+                    playerId: player.id,
+                    house: select.value
+                }, (timeout, response) => {
+                    select.disabled = false;
+                    if (timeout || response?.error) {
+                        select.value = player.house;
+                        if (select.isConnected) {
+                            alert(response?.error || "Не удалось подтвердить смену факультета. Обновите админку.");
+                        }
+                    }
+                });
+            });
+            house.replaceWith(select);
+        }
         playerList.appendChild(row);
     }
     for (const [id, el] of Object.entries(houseCounts)) {
@@ -200,6 +259,7 @@ socket.on("lobby:update", ({ players, gameType }) => {
     for (const [id, el] of Object.entries(classicCounts)) {
         if (el) el.textContent = teamCounts[id];
     }
+    if (status !== "lobby") return;
     startGameButton.disabled = players.length === 0 || players.some(player => currentAdminGameType === "classic" ? !player.team : !player.house);
     adminStatus.textContent = players.length
         ? "Факультеты распределены. Можно начинать!"
@@ -281,6 +341,7 @@ socket.on(
 socket.on(
     "game:started",
     ({ scene }) => {
+        updateSceneControls(scene, "playing");
 
         console.log(
             "Игра началась!",
@@ -356,6 +417,7 @@ pauseGameButton.addEventListener(
 socket.on(
     "admin:pause_changed",
     ({ paused }) => {
+        scenePanel.disabled = paused || !adminSceneId;
 
         pauseGameButton.disabled =
             false;
@@ -472,11 +534,28 @@ copyLobbyLinkButton.addEventListener(
 
     }
 );
+function populateSceneSelect(phases = []) {
+    const select = document.getElementById("devSceneSelect");
+    select.replaceChildren();
+    let group;
+    let number;
+    for (const phase of phases) {
+        const scene = phase.storyScene;
+        if (scene.number !== number) {
+            number = scene.number;
+            group = document.createElement("optgroup");
+            group.label = "Сцена " + number + " · " + scene.title;
+            select.appendChild(group);
+        }
+        group.appendChild(new Option(phase.title, phase.id));
+    }
+}
+
 document.getElementById("devSceneJump")?.addEventListener("click", () => {
     const sceneId = document.getElementById("devSceneSelect").value;
     socket.emit("admin:jump_scene", { sceneId });
 });
-for (const [buttonId, sceneId] of [["devPotionIntro", "potion-intro"], ["devPotionRecipe", "potion-recipe"], ["devNegativePotion", "potion-negative-intro"]]) {
+for (const [buttonId, sceneId] of [["devPotionIntro", "novel-12"], ["devPotionRecipe", "potion-recipe"], ["devNegativePotion", "potion-negative-test"]]) {
     document.getElementById(buttonId)?.addEventListener("click", () => {
         document.getElementById("devSceneSelect").value = sceneId;
         const status = document.getElementById("devSceneStatus");
@@ -486,5 +565,7 @@ for (const [buttonId, sceneId] of [["devPotionIntro", "potion-intro"], ["devPoti
 }
 socket.on("admin:jump_scene_result", ({ sceneId }) => {
     const status = document.getElementById("devSceneStatus");
-    if (status) status.textContent = "Сцена переключена: " + sceneId;
+    const select = document.getElementById("devSceneSelect");
+    select.value = sceneId;
+    if (status) status.textContent = "Текущий этап: " + (select.selectedOptions[0]?.textContent || sceneId);
 });

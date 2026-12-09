@@ -26,10 +26,12 @@
 
         <div class="top-right-controls">
 
+            <div id="miniGameSceneNumber" class="hidden"></div>
             <div id="sceneTimer">
                 ⏱ 0:00
             </div>
         
+            <button id="musicToggle" type="button" aria-label="Музыка" aria-pressed="true">♫ Музыка</button>
             <button id="voiceToggle">
                 🔊 Озвучка: ВКЛ
             </button>
@@ -112,7 +114,7 @@
 
 
         <!-- ========================================= -->
-        <!-- TEAM SCREEN (legacy placeholder) -->
+        <!-- LEGACY TEAM SCREEN -->
         <!-- ========================================= -->
         <section id="teamScreen" class="hidden"></section>
 
@@ -124,15 +126,24 @@
     <div class="bugwarts-waiting-scene">
         <h1 id="assignmentHeading">Твой факультет определён!</h1>
         <p id="selectedTeamText"></p>
-        <div class="bugwarts-entry-dialogue">
-            <img class="bugwarts-entry-portrait" src="/assets/characters/NewYearsCH/Sorting_Hat_tech_new_year.png" alt="Шляпа Сортировочная 2.0">
-            <div class="bugwarts-entry-copy">
-                <strong>Шляпа Сортировочная 2.0</strong>
-                <p id="houseMotto"></p>
-            </div>
+        <div class="bugwarts-waiting-crest">
+            <img id="assignedHouseCrest" class="hidden" alt="">
         </div>
         <p class="bugwarts-waiting-message">Ждём запуска игры администратором...</p>
         <div class="loader" aria-hidden="true">✦</div>
+        <div class="vn-dialogue bugwarts-waiting-dialogue">
+            <div class="vn-dialogue-content">
+                <div class="vn-characters">
+                    <div class="vn-character active">
+                        <img src="/assets/characters/NewYearsCH/Sorting_Hat_tech_new_year.png" alt="">
+                    </div>
+                </div>
+                <div class="vn-dialogue-body">
+                    <div class="vn-speaker">Шляпа Сортировочная 2.0</div>
+                    <div class="vn-text" id="houseMotto"></div>
+                </div>
+            </div>
+        </div>
     </div>
 
 </section>
@@ -221,44 +232,36 @@
     </section>
 
     <section id="visualNovel" class="visual-novel hidden" aria-label="Графическая новелла">
-      <div class="vn-background" id="vnBackground"><span id="vnBackgroundLabel"></span></div>
+      <div class="vn-background" id="vnBackground"></div>
       <div class="vn-top"><span id="vnAct"></span><span id="vnSceneTitle"></span></div>
-      <div class="vn-prop" id="vnProp"></div>
+      <section id="vnAwards" class="vn-awards hidden" aria-label="Итоги турнира факультетов"></section>
+      <div id="vnVote" class="vn-vote hidden" role="group" aria-labelledby="vnVoteTitle">
+        <h2 id="vnVoteTitle" class="vn-vote-title">Выбери виновного</h2>
+        <div id="vnVoteOptions" class="vn-vote-options"></div>
+        <p id="vnVoteStatus" aria-live="polite"></p>
+      </div>
       <div class="vn-dialogue">
         <div class="vn-dialogue-content">
           <div class="vn-characters" id="vnCharacters"></div>
           <div class="vn-dialogue-body">
             <div class="vn-speaker" id="vnSpeaker"></div>
             <div class="vn-text" id="vnText"></div>
+            <div class="vn-nav">
+              <button id="vnPrev" type="button">◂ Назад</button>
+              <span id="vnProgress"></span>
+              <button id="vnNext" type="button">Далее ▸</button>
+            </div>
           </div>
-        </div>
-        <div id="vnVote" class="vn-vote hidden">
-          <h3>Кто украл Золотой снитч? Выбери подозреваемого — 60 секунд</h3>
-          <div id="vnVoteOptions" class="vn-vote-options"></div>
-          <p id="vnVoteStatus" aria-live="polite"></p>
-        </div>
-        <div class="vn-controls">
-          <span id="vnProgress"></span>
-          <div class="vn-nav"><button id="vnPrev" type="button">◂ Назад</button><button id="vnNext" type="button">Далее ▸</button></div>
         </div>
       </div>
     </section>
 
     <section id="treeSpell" class="tree-spell hidden" aria-label="Финальное испытание">
       <div class="tree-spell-card">
-        <div class="tree-visual" aria-hidden="true">🎄✨</div>
-        <h1>Зажги ёлку!</h1>
-        <p>Соберите заклинание из пяти слов. Каждому слову соответствует число — разгадайте порядок вместе!</p>
-        <h2 id="treeRoleTitle"></h2>
-        <p id="treeRoleInfo"></p>
-        <div id="treeWordParts" class="tree-word-parts"></div>
-        <div class="tree-house-chat">
-          <h3>💬 Чат факультета</h3>
-          <div id="treeChatMessages" class="tree-chat-messages" aria-live="polite"></div>
-          <form id="treeChatForm">
-            <input id="treeChatInput" type="text" maxlength="250" placeholder="Сообщение капитану и факультету" required autocomplete="off">
-            <button type="submit">Отправить</button>
-          </form>
+        <h1>Собери заклинание</h1>
+        <p>Сообщите друг другу свои слова и их номера. Соберите заклинание и введите его целиком.</p>
+        <div class="tree-word-card" id="treeWordCard" aria-live="polite">
+          <strong>Загрузка слова…</strong>
         </div>
         <form id="treeSpellForm" class="hidden">
           <label for="treeSpellInput">Введите заклинание в правильном порядке</label>
@@ -266,6 +269,7 @@
           <button type="submit">Произнести заклинание ✨</button>
         </form>
         <p id="treeSpellFeedback" aria-live="polite"></p>
+        <ul id="treeHouseAnnouncements" aria-label="Объявления Альберта Деплоймора" aria-live="polite"></ul>
       </div>
     </section>
 
@@ -294,7 +298,14 @@
       <div class="cloak-card">
         <h1 id="cloakTitle">Найди мантию-невидимку!</h1>
         <p id="cloakQuestion"></p>
-        <div id="cloakZones" class="cloak-zones" role="group" aria-label="Четыре участка для поиска"></div>
+        <div class="cloak-board">
+          <img id="cloakRoomImage" width="1254" height="1254" alt="Выручай-комната">
+          <div id="cloakZones" class="cloak-zones" role="group" aria-label="Четыре участка для осмотра"></div>
+        </div>
+        <div id="cloakActions" class="cloak-actions hidden">
+          <button id="cloakBack" type="button">К общему плану</button>
+          <button id="cloakConfirm" type="button">Выбрать участок</button>
+        </div>
         <p id="cloakFeedback" class="cloak-feedback" aria-live="polite"></p>
       </div>
     </section>
@@ -430,7 +441,7 @@
 
     <!-- Наш JavaScript -->
 
-    <script src="/js/app.js?v=20261119-speaker-in-dialogue"></script>
+    <script src="/js/app.js?v=20261208-novel-events"></script>
 
 </body>
 

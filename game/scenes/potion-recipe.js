@@ -1,7 +1,7 @@
 "use strict";
 module.exports = {
  id: "potion-recipe", type: "potion_recipe", title: "Собери зелье по рецепту!",
- duration: 50, memorizeSeconds: 20, points: 30,
+ duration: 60, memorizeSeconds: 30, points: 30,
  recipeText: "Возьмите корень мандрагоры и измельчите его. Добавьте шкуру бумсланга и тщательно перемешайте. Влейте слезу феникса и доведите до кипения. Затем добавьте порошок бирюзы и щепотку волос единорога. Варите пять минут, помешивая палочкой из остролиста.",
  ingredients: [
   {id:"boomslang",label:"Шкура бумсланга"},

@@ -3,10 +3,134 @@ const socket = io();
 // ==================================================
 // VOICE
 // ==================================================
-let voiceEnabled = false;
+let voiceEnabled = localStorage.getItem("starTestQuest_voiceEnabled") === "true";
 let currentScene = null;
 let currentVoice = null;
+let novelAdvanceTimer = null;
+let novelEndCountdownAt = null;
+const NOVEL_END_DELAY_MS = 5000;
+const treeAnnouncementQueue = [];
+let treeAnnouncementAudio = null;
 let isGamePaused = false;
+
+const MUSIC_BY_SCREEN = {
+    1: "welcome", 2: "welcome", 3: "welcome", 4: "mystery",
+    5: "mystery", 6: "mystery", 7: "discovery", 8: "discovery",
+    9: "mystery", 10: "discovery", 11: "mystery", 12: "laboratory",
+    13: "laboratory", 14: "laboratory", 15: "laboratory",
+    16: "mystery", 17: "discovery", 18: "triumph"
+};
+const MUSIC_BY_SCENE = {
+    "novel-3-after": "mystery",
+    "snitch-theft": "verdict",
+    "snitch-flight": "chase",
+    "garland-fire": "spell",
+    "invisibility-cloak": "investigation",
+    "potion-recipe": "puzzle",
+    "potion-negative-test": "puzzle",
+    "tree-spell": "spell"
+};
+
+let musicEnabled = localStorage.getItem("bugwarts_musicEnabled") !== "false";
+let musicTrack = null;
+let musicContext = null;
+let musicGain = null;
+let musicSource = null;
+let musicOffset = 0;
+let musicStartedAt = 0;
+let musicGeneration = 0;
+const musicBuffers = new Map();
+
+function pauseBackgroundMusic() {
+    musicGeneration++;
+    if (!musicSource) return;
+    musicOffset = (musicOffset + musicContext.currentTime - musicStartedAt) % musicSource.buffer.duration;
+    musicSource.stop();
+    musicSource.disconnect();
+    musicSource = null;
+}
+
+function loadMusicBuffer(track) {
+    if (!musicBuffers.has(track)) {
+        const pending = fetch("/assets/sounds/bugwarts-music/" + track + ".wav")
+            .then(response => {
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                return response.arrayBuffer();
+            })
+            .then(bytes => musicContext.decodeAudioData(bytes))
+            .catch(error => {
+                musicBuffers.delete(track);
+                throw error;
+            });
+        musicBuffers.set(track, pending);
+    }
+    return musicBuffers.get(track);
+}
+
+async function playBackgroundMusic() {
+    if (!musicEnabled || isGamePaused || !musicTrack || !musicContext || musicSource) return;
+    const generation = musicGeneration;
+    try {
+        await musicContext.resume();
+        if (generation !== musicGeneration) return;
+        const buffer = await loadMusicBuffer(musicTrack);
+        if (generation !== musicGeneration || musicSource) return;
+        const source = musicContext.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(musicGain);
+        musicStartedAt = musicContext.currentTime;
+        source.start(0, musicOffset);
+        musicSource = source;
+    } catch (error) {
+        if (error.name !== "NotAllowedError" && error.name !== "AbortError") {
+            console.warn("Не удалось запустить музыку:", error);
+        }
+    }
+}
+
+function setBackgroundMusic(track) {
+    if (musicTrack !== track) {
+        pauseBackgroundMusic();
+        musicTrack = track;
+        musicOffset = 0;
+    }
+    playBackgroundMusic();
+}
+
+function updateScenePresentation(scene) {
+    // The server timer is a fallback for dialogue, so only show the actual closing countdown.
+    sceneTimer.classList.toggle("hidden", scene?.type === "visual_novel");
+    setBackgroundMusic(MUSIC_BY_SCENE[scene?.id] ?? MUSIC_BY_SCREEN[scene?.screen?.number] ?? null);
+    const indicator = document.getElementById("miniGameSceneNumber");
+    indicator.textContent = formatStoryScene(scene?.storyScene);
+    indicator.classList.toggle("hidden", !scene?.storyScene || scene.type === "visual_novel" || scene.novelVoting);
+}
+
+const musicToggle = document.getElementById("musicToggle");
+function updateMusicToggle() {
+    musicToggle.setAttribute("aria-pressed", String(musicEnabled));
+}
+updateMusicToggle();
+musicToggle.addEventListener("click", () => {
+    musicEnabled = !musicEnabled;
+    localStorage.setItem("bugwarts_musicEnabled", String(musicEnabled));
+    updateMusicToggle();
+    if (musicEnabled) playBackgroundMusic();
+    else pauseBackgroundMusic();
+});
+document.addEventListener("click", () => {
+    if (!musicEnabled) return;
+    if (!musicContext) {
+        musicContext = new AudioContext();
+        musicGain = musicContext.createGain();
+        musicGain.gain.value = 0.14;
+        musicGain.connect(musicContext.destination);
+    }
+    playBackgroundMusic();
+});
+socket.on("disconnect", () => pauseBackgroundMusic());
+setBackgroundMusic("welcome");
 
 let bugSearchState = {
     mistakes: 0,
@@ -44,59 +168,47 @@ function playVoice(src) {
             );
 
         });
+    return currentVoice;
 }
 
 // ==================================================
 // PLAYER ID
 // ==================================================
 
-let playerId =
-    localStorage.getItem(
-        "starTestQuest_playerId"
-    );
+let playerId;
+let savedNickname;
 let isRestoringGame = false;
 let isRestoredSession = false;
-if (!playerId) {
 
-    playerId =
-        (
-            typeof crypto !== "undefined" &&
-            typeof crypto.randomUUID === "function"
-        )
-            ? crypto.randomUUID()
-            : "player-" +
-              Date.now() +
-              "-" +
-              Math.random()
-                  .toString(36)
-                  .substring(2, 10);
-
-    localStorage.setItem(
-        "starTestQuest_playerId",
-        playerId
-    );
+function createPlayerId() {
+    return globalThis.crypto?.randomUUID?.() ??
+        `player-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-let savedNickname =
-    localStorage.getItem(
-        "starTestQuest_nickname"
-    );
+function rememberPlayer(nickname) {
+    savedNickname = nickname;
+    sessionStorage.setItem(playerIdKey, playerId);
+    sessionStorage.setItem(nicknameKey, nickname);
+}
 
-
-console.log(
-    "Player ID:",
-    playerId
-);
+function forgetPlayer() {
+    sessionStorage.removeItem(playerIdKey);
+    sessionStorage.removeItem(nicknameKey);
+    savedNickname = null;
+    playerId = createPlayerId();
+    isRestoringGame = false;
+    isRestoredSession = false;
+}
 
 console.log("app.js загружен");
 
 document.addEventListener(
     "click",
-    () => {
+    (event) => {
 
         // При восстановлении игры приветственная
         // озвучка больше не должна запускаться.
-        if (isRestoredSession) {
+        if (isRestoredSession || voiceToggle.contains(event.target) || joinScreen.classList.contains("hidden")) {
             return;
         }
 
@@ -188,6 +300,7 @@ const welcomeVoice =
     document.getElementById(
         "welcomeVoice"
     );
+if (welcomeVoice) welcomeVoice.src = "/assets/sounds/bugwarts-voice/welcome.mp3";
 
 const teamVoice =
     document.getElementById(
@@ -259,10 +372,16 @@ const teamStatus =
 
 
 const HOUSE_NAMES = {
-    gryffindor: "🦁 Гриффиндев",
-    slytherin: "🐍 Фичерин",
-    ravenclaw: "🦅 Кодтевран",
-    hufflepuff: "🦡 Пуффентест"
+    gryffindor: "Гриффиндев",
+    slytherin: "Фичерин",
+    ravenclaw: "Кодтевран",
+    hufflepuff: "Пуффентест"
+};
+const HOUSE_CRESTS = {
+    gryffindor: "GryffinDev.png",
+    slytherin: "Featurin.png",
+    ravenclaw: "CodeTevran.png",
+    hufflepuff: "PuffenTest.png"
 };
 const HOUSE_MOTTOS = {
     gryffindor: "Твой девиз «Кто не рискует, тот не деплоит!»",
@@ -280,11 +399,28 @@ function showAssignedGroup(house, team, gameType) {
     const heading = document.getElementById("assignmentHeading");
     if (heading) heading.textContent = isClassic ? "Твоя команда определена!" : "Твой факультет определён!";
     const motto = document.getElementById("houseMotto");
-    if (motto) motto.textContent = isClassic ? "" : (HOUSE_MOTTOS[house] || "Ожидаем распределения...");
+    const houseName = Object.hasOwn(HOUSE_NAMES, house) ? HOUSE_NAMES[house] : "";
+    if (motto) motto.textContent = isClassic ? "" : houseName
+        ? `Твой факультет: ${houseName}! ${HOUSE_MOTTOS[house]}`
+        : "Ожидаем распределения...";
     waitingScreen?.classList.toggle("bugwarts-classic-waiting", isClassic);
-    if (selectedTeamText) selectedTeamText.textContent = isClassic
-        ? `Твоя команда: ${CLASSIC_TEAM_NAMES[team] || team || "Не определена"}`
-        : `Твой факультет: ${HOUSE_NAMES[house] || house || "Не определён"}`;
+    waitingScreen.dataset.house = !isClassic && Object.hasOwn(HOUSE_MOTTOS, house) ? house : "";
+    const crest = document.getElementById("assignedHouseCrest");
+    const crestFile = waitingScreen.dataset.house && HOUSE_CRESTS[house];
+    crest.classList.toggle("hidden", !crestFile);
+    if (crestFile) {
+        crest.src = `/assets/backgrounds/NewYearBG/Faculty/${crestFile}`;
+        crest.alt = "Герб факультета " + houseName;
+    } else {
+        crest.removeAttribute("src");
+        crest.alt = "";
+    }
+    if (selectedTeamText) {
+        selectedTeamText.classList.toggle("hidden", !isClassic);
+        selectedTeamText.textContent = isClassic
+            ? `Твоя команда: ${CLASSIC_TEAM_NAMES[team] || team || "Не определена"}`
+            : "";
+    }
 }
 
 const characterName =
@@ -299,8 +435,11 @@ const params =
         window.location.search
     );
 
-const gameId =
-    params.get("game");
+const gameId = params.get("game")?.trim().toUpperCase();
+const playerIdKey = `starTestQuest_playerId:${gameId}`;
+const nicknameKey = `starTestQuest_nickname:${gameId}`;
+playerId = sessionStorage.getItem(playerIdKey) || createPlayerId();
+savedNickname = sessionStorage.getItem(nicknameKey);
 
 isRestoringGame =
     Boolean(
@@ -364,6 +503,7 @@ function showGamePause() {
     createPauseOverlay();
 
     isGamePaused = true;
+    pauseBackgroundMusic();
 
     pauseOverlay.classList.remove(
         "hidden"
@@ -410,6 +550,7 @@ function hideGamePause() {
     createPauseOverlay();
 
     isGamePaused = false;
+    playBackgroundMusic();
 
     pauseOverlay.classList.remove(
         "active"
@@ -1140,6 +1281,15 @@ function renderBugSearchStatus() {
 
 
 function stopVoice() {
+    treeAnnouncementQueue.length = 0;
+    treeAnnouncementAudio?.pause();
+    treeAnnouncementAudio = null;
+    clearTimeout(novelAdvanceTimer);
+    novelAdvanceTimer = null;
+    if (novelEndCountdownAt !== null) {
+        novelEndCountdownAt = null;
+        if (currentScene?.type === "visual_novel") sceneTimer.classList.add("hidden");
+    }
 
     if (!currentVoice) {
         return;
@@ -1172,6 +1322,11 @@ function updateVoiceToggle() {
 
 updateVoiceToggle();
 
+function playHouseMotto() {
+    const house = waitingScreen.dataset.house;
+    if (house) playVoice(`/assets/sounds/bugwarts-voice/house-${house}-assignment.mp3`);
+}
+
 voiceToggle.addEventListener(
     "click",
     () => {
@@ -1199,9 +1354,20 @@ voiceToggle.addEventListener(
         
             }
         
-            // Останавливаем озвучку текущей сцены
-            stopVoice();
-        
+            // При выключенной озвучке даём время прочитать текущую реплику.
+            if (!isGamePaused && !document.getElementById("visualNovel").classList.contains("hidden")) {
+                playNovelBeatVoice(currentScene);
+            } else {
+                stopVoice();
+            }
+        } else if (!isGamePaused) {
+            if (!document.getElementById("visualNovel").classList.contains("hidden")) {
+                playNovelBeatVoice(currentScene);
+            } else if (!waitingScreen.classList.contains("hidden")) {
+                playHouseMotto();
+            } else if (!joinScreen.classList.contains("hidden") && welcomeVoice) {
+                welcomeVoice.play().catch(error => console.warn("Не удалось запустить озвучку:", error));
+            }
         }
 
     }
@@ -1304,6 +1470,10 @@ function renderSceneTimerRemaining(milliseconds) {
         return;
     }
 
+    if (novelEndCountdownAt !== null) {
+        milliseconds = Math.min(milliseconds, novelEndCountdownAt - performance.now());
+    }
+
     const seconds =
         Math.max(
             0,
@@ -1372,7 +1542,8 @@ socket.on(
                 {
                     gameId,
                     nickname: savedNickname,
-                    playerId
+                    playerId,
+                    restoreOnly: true
                 }
             );
 
@@ -1432,14 +1603,6 @@ function joinGame() {
         return;
     }
 
-    // Сохраняем только корректный никнейм
-    localStorage.setItem(
-        "starTestQuest_nickname",
-        nickname
-    );
-
-    savedNickname = nickname;
-
     joinButton.disabled = true;
 
     joinButton.textContent =
@@ -1495,12 +1658,7 @@ socket.on(
 
         if (nickname) {
 
-            savedNickname = nickname;
-
-            localStorage.setItem(
-                "starTestQuest_nickname",
-                nickname
-            );
+            rememberPlayer(nickname);
 
             if (playerNickname) {
                 playerNickname.textContent = nickname;
@@ -1572,7 +1730,8 @@ socket.on(
             gameScreen.classList.add("hidden");
 
             waitingScreen.classList.remove("hidden");
-
+            setBackgroundMusic(gameType === "classic" ? null : "welcome");
+            playHouseMotto();
             return;
         }
 
@@ -1594,9 +1753,21 @@ socket.on(
         gameScreen.classList.add("hidden");
         showAssignedGroup(house, team, gameType);
         waitingScreen.classList.remove("hidden");
+        setBackgroundMusic(gameType === "classic" ? null : "welcome");
+        playHouseMotto();
 
     }
 );
+
+// ==================================================
+// PLAYER: HOUSE CHANGED
+// ==================================================
+
+socket.on("player:house_changed", ({ house }) => {
+    if (waitingScreen.classList.contains("hidden")) return;
+    showAssignedGroup(house, null, "harry-potter");
+    playHouseMotto();
+});
 
 // ==================================================
 // PLAYER: RESTORE STATE
@@ -1612,8 +1783,8 @@ socket.on(
         snitchAnswer,
         potionAnswer,
         negativePotionAnswer,
+        cloakAnswer,
         treeRole,
-        treeChat,
         score,
         status,
         scene,
@@ -1641,11 +1812,11 @@ socket.on(
         );
 
         /* -------------------------------------------------
-         * 1️⃣ Сохраняем ник (в UI и localStorage)
+         * 1️⃣ Сохраняем ник для текущей партии
          * ------------------------------------------------- */
         if (nickname) {
-            savedNickname = nickname;
-            localStorage.setItem("starTestQuest_nickname", nickname);
+            rememberPlayer(nickname);
+            isRestoringGame = false;
             if (playerNickname) playerNickname.textContent = nickname;
         }
 
@@ -1663,6 +1834,7 @@ socket.on(
         if (status === "lobby") {
             gameScreen?.classList.add("hidden");
             waitingScreen?.classList.remove("hidden");
+            setBackgroundMusic(gameType === "classic" ? null : "welcome");
             return;
         }
 
@@ -1775,19 +1947,18 @@ socket.on(
          * 6️⃣ Сохраняем сцену в глобальную переменную
          * ------------------------------------------------- */
         currentScene = scene;
+        updateScenePresentation(scene);
         if (scene.novelVoting) {
             renderNovelVoting(scene, snitchAnswer);
             return;
         }
         if (scene.type === "visual_novel") {
-            renderVisualNovel(scene);
+            renderVisualNovel(scene, false, status === "finished");
             return;
         }
         if (scene.type === "tree_spell") {
             treeCurrentRole = treeRole;
             renderTreeSpell(treeRole);
-            document.getElementById("treeChatMessages").replaceChildren();
-            for(const entry of treeChat || []) appendTreeChat(entry);
             return;
         }
         if (scene.type === "potion_negative_test") {
@@ -1800,6 +1971,7 @@ socket.on(
             return;
         }
         if (scene.type === "cloak_search") {
+            cloakSelectedZone = cloakAnswer ?? null;
             renderCloakSearch(scene);
             return;
         }
@@ -2046,6 +2218,7 @@ function restoreGameControlsAfterResume() {
 socket.on(
     "player:join_error",
     ({ message }) => {
+        if (isRestoringGame) forgetPlayer();
 
         console.error(
             "Ошибка входа:",
@@ -2374,6 +2547,8 @@ function stopSnitchFlight() {
     document.getElementById("snitchFlight")?.classList.add("hidden");
 }
 let vnBeatIndex = 0;
+let lastRenderedNovelBeat = null;
+let novelTextFrame = null;
 let vnSceneId = null;
 const VN_ASSETS = {
     characters: {
@@ -2389,7 +2564,7 @@ const VN_ASSETS = {
     backgrounds: {
         1: "backgrounds/hall_tech_new_year.png",
         2: "backgrounds/hall_tech_new_year.png",
-        3: "backgrounds/hall_error_tech_new_year.png",
+        3: "backgrounds/hall_tech_new_year.png",
         4: "backgrounds/Room_of_snitch_tech_new_year.png",
         5: "backgrounds/Room_of_snitch_tech_new_year.png",
         6: "backgrounds/Room_of_snitch_tech_new_year.png",
@@ -2439,7 +2614,7 @@ function novelPortrait(name, screenNumber, beatIndex, active) {
     }
     if (name === "Минерва Баггонагалл") {
         if (["3:7","3:13","3:15","4:1","4:6","6:7","7:11","7:13","9:6","9:9","16:19","16:25"].includes(key)) return mood.indignation;
-        if (["3:1","4:0","4:2","4:8","4:9","5:12","5:13","6:10","8:2","11:0","14:6","16:1","16:6","16:33"].includes(key)) return mood.strict;
+        if (["3:1","4:0","4:2","4:8","4:9","5:12","5:13","6:10","8:2","11:0","14:5","16:1","16:6","16:33"].includes(key)) return mood.strict;
         if ([17,18].includes(screenNumber)) return mood.approval;
         return mood.strict;
     }
@@ -2452,30 +2627,128 @@ function novelPortrait(name, screenNumber, beatIndex, active) {
 }
 const VN_CHAR_BASE = "/assets/characters/NewYearsCH/";
 const VN_BG_BASE = "/assets/";
-function renderVisualNovel(scene, preserve = false) {
+
+function playSceneSound(src) {
+    if (!src) return;
+    const sound = new Audio(src);
+    sound.play().catch(error => console.warn("Не удалось воспроизвести звук сцены:", error));
+}
+function playNovelBeatVoice(scene) {
+    const index = vnBeatIndex;
+    const beats = scene?.screen?.beats;
+    const beat = beats?.[index];
+    const isLast = index === beats?.length - 1;
+    // The voting view carries over the final line from the preceding dialogue.
+    if (!beat || (scene.novelVoting && isLast)) {
+        stopVoice();
+        return;
+    }
+    const isTimedCue = beat.speaker === "Событие" || beat.speaker === "Система";
+    // Events and system cards run on a reading timer, independently of voice playback.
+    const audio = playVoice(isTimedCue ? null : beat.voice);
+    const isCurrent = () => currentVoice === (audio ?? null) && currentScene === scene &&
+        vnBeatIndex === index && !isGamePaused;
+    const schedule = (delay) => {
+        if (!isCurrent()) return;
+        clearTimeout(novelAdvanceTimer);
+
+        const advance = () => {
+            if (!isCurrent()) return;
+            if (!isLast) {
+                advanceNovelBeat();
+                return;
+            }
+            if (scene.type !== "visual_novel" || !sceneTimerEndsAt) return;
+            const remaining = sceneTimerEndsAt - Date.now() - serverTimeOffset;
+            const wait = Math.max(0, Math.min(NOVEL_END_DELAY_MS, remaining));
+            novelEndCountdownAt = performance.now() + wait;
+            renderSceneTimerRemaining(wait);
+            sceneTimer.classList.remove("hidden");
+            novelAdvanceTimer = setTimeout(() => {
+                if (!isCurrent() || !sceneTimerEndsAt) return;
+                sceneTimer.classList.add("hidden");
+                socket.emit("novel:finished", { sceneId: scene.id, endsAt: sceneTimerEndsAt });
+            }, wait);
+        };
+        if (delay === 0) advance();
+        else novelAdvanceTimer = setTimeout(advance, delay);
+    };
+    const readingMs = Math.max(3000, Math.ceil(beat.text.length * 1000 / 16) + 500);
+    if (!audio) {
+        schedule(readingMs);
+        return;
+    }
+    audio.addEventListener("ended", () => schedule(isLast ? 0 : 1000), { once: true });
+    audio.addEventListener("error", () => schedule(readingMs), { once: true });
+}
+
+function advanceNovelBeat() {
+    if (isGamePaused || (currentScene?.type !== "visual_novel" && !currentScene?.novelVoting)) return;
+    if (vnBeatIndex >= currentScene.screen.beats.length - 1) return;
+    vnBeatIndex++;
+    renderVisualNovel(currentScene, true);
+}
+
+function formatStoryScene(scene) {
+    return scene ? "Сцена " + scene.number + " / " + scene.total : "";
+}
+
+function revealNovelText(text, animate) {
+    const element = document.getElementById("vnText");
+    if (novelTextFrame !== null) cancelAnimationFrame(novelTextFrame);
+    novelTextFrame = null;
+    element.scrollTop = 0;
+    if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        element.textContent = text;
+        return;
+    }
+
+    const characters = Array.from(text);
+    const duration = Math.min(1800, characters.length * 22);
+    const started = performance.now();
+    element.textContent = "";
+    function draw(now) {
+        const count = Math.min(characters.length, Math.floor((now - started) / duration * characters.length));
+        element.textContent = characters.slice(0, count).join("");
+        novelTextFrame = count < characters.length ? requestAnimationFrame(draw) : null;
+    }
+    novelTextFrame = requestAnimationFrame(draw);
+}
+
+function renderVisualNovel(scene, preserve = false, finished = false) {
     const screen = scene.screen;
     if (!preserve || vnSceneId !== scene.id) vnBeatIndex = scene.novelVoting ? Math.max(0,screen.beats.length-1) : 0;
+    if (finished) vnBeatIndex = screen.beats.length - 1;
     vnSceneId = scene.id;
+    const awards = document.getElementById("vnAwards");
+    const showAwards = Boolean(scene.tournamentResults) && (vnBeatIndex > 0 || (preserve && !awards.classList.contains("hidden")));
+    if (!preserve) awards.replaceChildren();
+    awards.classList.toggle("hidden", !showAwards);
+    if (showAwards && !awards.hasChildNodes()) {
+        const { results, houseScores } = scene.tournamentResults;
+        renderHouseResults(results, houseScores, awards, true);
+    }
     stopSnitchFlight();
     for (const id of ["snitchMystery","garlandFire","cloakSearch","potionRecipe","potionNegativeTest","treeSpell"])
         document.getElementById(id)?.classList.add("hidden");
     dialoguePanel?.classList.add("hidden");
     bugSearch?.classList.add("hidden");
     charactersLayer?.replaceChildren();
-    document.getElementById("visualNovel").classList.remove("hidden");
-    document.getElementById("vnAct").textContent = "ЭКРАН " + screen.number + " / 18";
-    document.getElementById("vnSceneTitle").textContent = screen.title;
+    const visualNovel = document.getElementById("visualNovel");
+    visualNovel.classList.remove("hidden");
+    visualNovel.querySelector(".vn-dialogue").classList.toggle("hidden", finished);
+    visualNovel.querySelector(".vn-top").classList.toggle("hidden", finished);
+    document.getElementById("vnAct").textContent = formatStoryScene(scene.storyScene);
+    document.getElementById("vnSceneTitle").textContent = scene.novelVoting ? "" : scene.storyScene?.title || screen.title;
     const background = document.getElementById("vnBackground");
-    const backgroundLabel = document.getElementById("vnBackgroundLabel");
-    const backgroundFile = VN_ASSETS.backgrounds[screen.number];
+    const backgroundFile = screen.backgroundFile || VN_ASSETS.backgrounds[screen.number];
     background.style.backgroundImage = backgroundFile ? 'linear-gradient(#07112233, #07112277), url("' + VN_BG_BASE + (backgroundFile.startsWith("characters/") ? "characters/NewYearsCH/" + backgroundFile.slice(11) : "backgrounds/NewYearBG/" + backgroundFile.slice(12)) + '")' : "";
-    backgroundLabel.textContent = backgroundFile ? "" : "ФОН: " + (screen.background || "Багвартс");
     const characters = document.getElementById("vnCharacters");
     characters.replaceChildren();
     const beat = screen.beats[vnBeatIndex];
     const active = beat?.speaker || "";
     // The dialogue panel shows only the current speaker; narration has no portrait.
-    const filename = novelPortrait(active, screen.number, vnBeatIndex, true);
+    const filename = beat?.portrait || novelPortrait(active, beat?.sourceScreen ?? screen.number, beat?.sourceIndex ?? vnBeatIndex, true);
     if (filename) {
         const character = document.createElement("div");
         character.className = "vn-character active";
@@ -2487,28 +2760,27 @@ function renderVisualNovel(scene, preserve = false) {
         character.appendChild(img);
         characters.appendChild(character);
     }
-    const prop = document.getElementById("vnProp");
-    const props = {2:"Шляпа Сортировочная 2.0",4:"Пустая витрина / Золотой снитч",5:"Золотой снитч",7:"Летающий снитч",8:"Погасшая ёлка",9:"Новогодняя гирлянда",10:"Обгоревшая гирлянда",11:"Мантия-невидимка",12:"Котёл",13:"Котёл с зельем",14:"Флакон зелья",15:"Книга требований",16:"Журнал обновлений",17:"Тёмная ёлка / четыре герба",18:"Горящая ёлка / Кубок"};
-    prop.textContent = props[screen.number] ? "ПРЕДМЕТ (заглушка): " + props[screen.number] : "";
     document.getElementById("vnSpeaker").textContent = beat?.speaker || "Рассказчик";
-    document.getElementById("vnText").textContent = beat?.text || "История продолжается...";
+    if (!preserve || finished || beat !== lastRenderedNovelBeat) {
+        revealNovelText(beat?.text || "История продолжается...", !scene.novelVoting && !finished);
+    }
+    if (!isGamePaused && !finished) {
+        playNovelBeatVoice(scene);
+        if (beat !== lastRenderedNovelBeat) playSceneSound(beat?.sound);
+    }
+    lastRenderedNovelBeat = beat;
     document.getElementById("vnProgress").textContent = (vnBeatIndex + 1) + " / " + screen.beats.length;
-    document.getElementById("vnNext").textContent = vnBeatIndex < screen.beats.length - 1 ? "Далее ▸" : "Ожидаем следующую сцену…";
+    const nextLabel = scene.storyScene?.continues ? "Ожидаем продолжения…" : "Ожидаем следующую сцену…";
+    document.getElementById("vnNext").textContent = finished ? "Игра завершена" : vnBeatIndex < screen.beats.length - 1 ? "Далее ▸" : nextLabel;
     document.getElementById("vnNext").disabled = vnBeatIndex >= screen.beats.length - 1;
-    document.getElementById("vnPrev").disabled = vnBeatIndex === 0;
+    document.getElementById("vnPrev").disabled = finished || vnBeatIndex === 0;
     document.getElementById("vnVote").classList.toggle("hidden", !scene.novelVoting);
 }
 document.getElementById("vnPrev")?.addEventListener("click", () => {
     if (currentScene?.type !== "visual_novel" && !currentScene?.novelVoting) return;
     if (vnBeatIndex > 0) { vnBeatIndex--; renderVisualNovel(currentScene,true); }
 });
-document.getElementById("vnNext")?.addEventListener("click", () => {
-    if (currentScene?.type !== "visual_novel" && !currentScene?.novelVoting) return;
-    if (vnBeatIndex < currentScene.screen.beats.length - 1) {
-        vnBeatIndex++;
-        renderVisualNovel(currentScene, true);
-    }
-});
+document.getElementById("vnNext")?.addEventListener("click", advanceNovelBeat);
 function renderNovelVoting(scene, answer = null) {
     savedSnitchAnswer = answer;
     renderVisualNovel(scene);
@@ -2517,7 +2789,14 @@ function renderNovelVoting(scene, answer = null) {
     for (const suspect of scene.suspects) {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = suspect.name;
+        const portrait = document.createElement("img");
+        const portraitFile = VN_ASSETS.characters[suspect.name];
+        portrait.src = portraitFile ? VN_CHAR_BASE + portraitFile : suspect.image;
+        portrait.alt = "";
+        portrait.addEventListener("error", () => portrait.remove(), { once: true });
+        const name = document.createElement("span");
+        name.textContent = suspect.name;
+        button.append(portrait, name);
         button.dataset.suspect = suspect.id;
         button.classList.toggle("selected",savedSnitchAnswer === suspect.id);
         button.setAttribute("aria-pressed",String(savedSnitchAnswer === suspect.id));
@@ -2528,27 +2807,14 @@ function renderNovelVoting(scene, answer = null) {
         options.appendChild(button);
     }
     document.getElementById("vnVoteStatus").textContent = savedSnitchAnswer
-        ? "Ответ сохранён. Можно изменить до окончания минуты."
-        : "Обсудите показания и выберите подозреваемого.";
+        ? "Ответ сохранён. Можно изменить до окончания таймера."
+        : "";
 }
 let treeCurrentRole = null;
-function appendTreeChat(entry) {
-    const list = document.getElementById("treeChatMessages");
-    const row = document.createElement("p");
-    const name = document.createElement("strong");
-    name.textContent = entry.nickname + ": ";
-    row.append(name,document.createTextNode(entry.text));
-    list.appendChild(row);
-    list.scrollTop = list.scrollHeight;
+function assignedTreeWords(role) {
+    return role?.words ?? (role?.word ? [role.word] : []);
 }
-socket.on("tree:chat_message", entry => {if(currentScene?.type === "tree_spell") appendTreeChat(entry);});
-document.getElementById("treeChatForm")?.addEventListener("submit", event => {
-    event.preventDefault();
-    if(currentScene?.type !== "tree_spell" || isGamePaused) return;
-    const input = document.getElementById("treeChatInput");
-    if(input.value.trim()) socket.emit("tree:chat_send",{text:input.value});
-    input.value = "";
-});
+
 function renderTreeSpell(role) {
     stopSnitchFlight();
     for (const id of ["snitchMystery", "garlandFire", "cloakSearch", "potionRecipe", "potionNegativeTest"])
@@ -2559,31 +2825,22 @@ function renderTreeSpell(role) {
     document.getElementById("treeSpell")?.classList.remove("hidden");
     if (role) treeCurrentRole = role;
     const current = treeCurrentRole;
-    const heading = document.getElementById("treeRoleTitle");
-    const info = document.getElementById("treeRoleInfo");
-    const parts = document.getElementById("treeWordParts");
-    parts.replaceChildren();
-    if (!current) {
-        heading.textContent = "Распределяем роли...";
-        info.textContent = "";
-        return;
+    const assignments = assignedTreeWords(current);
+    const card = document.getElementById("treeWordCard");
+    card.replaceChildren();
+    for (const { word, number } of assignments) {
+        const row = document.createElement("div");
+        const label = document.createElement("strong");
+        label.textContent = word;
+        const position = document.createElement("span");
+        position.textContent = "Позиция в заклинании: " + number + " из " + current.wordCount;
+        row.append(label, document.createElement("br"), position);
+        card.appendChild(row);
     }
-    heading.textContent = current.captain ? "🎩 Ты капитан факультета!" : "🪄 Твои части заклинания";
-    info.textContent = current.captain
-        ? "Собери слова от участников в правильном порядке и введи всю фразу."
-        : "Передай капитану " + current.captainName + " слово и число. Они помогут восстановить порядок.";
-    for (const part of current.parts) {
-        const card = document.createElement("div");
-        card.className = "tree-word-card";
-        const word = document.createElement("strong");
-        word.textContent = part.word;
-        const number = document.createElement("span");
-        number.textContent = "Число: " + part.number;
-        card.append(word, number);
-        parts.appendChild(card);
-    }
-    document.getElementById("treeSpellForm").classList.toggle("hidden", !current.captain || current.solved);
-    document.getElementById("treeSpellFeedback").textContent = current.solved ? "✨ Заклинание собрано! Факультет справился!" : "";
+    if (!assignments.length) card.textContent = "Загрузка слова…";
+    const form = document.getElementById("treeSpellForm");
+    form.classList.toggle("hidden", !assignments.length || current.solved);
+    document.getElementById("treeSpellFeedback").textContent = current?.solved ? "✨ Заклинание собрано! Факультет справился!" : "";
 }
 socket.on("tree:role", role => {
     treeCurrentRole = role;
@@ -2593,15 +2850,41 @@ socket.on("tree:submit_result", ({correct}) => {
     const feedback = document.getElementById("treeSpellFeedback");
     feedback.textContent = correct ? "✨ Верно! Заклинание сработало!" : "Порядок или слова неверны. Попробуй ещё!";
 });
-socket.on("tree:house_solved", ({house}) => {
-    if (currentScene?.type === "tree_spell" && treeCurrentRole && house === treeCurrentRole.house) {
-        if (treeCurrentRole) treeCurrentRole.solved = true;
+function playNextTreeAnnouncement() {
+    if (treeAnnouncementAudio || !voiceEnabled || isGamePaused || currentScene?.type !== "tree_spell") return;
+    const source = treeAnnouncementQueue.shift();
+    if (!source) return;
+
+    const audio = new Audio(source);
+    treeAnnouncementAudio = audio;
+    const next = () => {
+        if (treeAnnouncementAudio !== audio) return;
+        treeAnnouncementAudio = null;
+        playNextTreeAnnouncement();
+    };
+    audio.addEventListener("ended", next, { once: true });
+    audio.addEventListener("error", next, { once: true });
+    audio.play().catch(next);
+}
+
+socket.on("tree:house_solved", ({ house, announcement }) => {
+    if (currentScene?.type !== "tree_spell") return;
+    if (treeCurrentRole?.house === house) {
+        treeCurrentRole.solved = true;
         renderTreeSpell();
+    }
+    if (!announcement) return;
+    const line = document.createElement("li");
+    line.textContent = announcement.text;
+    document.getElementById("treeHouseAnnouncements").appendChild(line);
+    if (voiceEnabled && announcement.voice) {
+        treeAnnouncementQueue.push(announcement.voice);
+        playNextTreeAnnouncement();
     }
 });
 document.getElementById("treeSpellForm")?.addEventListener("submit", event => {
     event.preventDefault();
-    if (!treeCurrentRole?.captain || treeCurrentRole.solved || isGamePaused) return;
+    if (currentScene?.type !== "tree_spell" || !assignedTreeWords(treeCurrentRole).length || treeCurrentRole.solved || isGamePaused) return;
     socket.emit("tree:submit", {phrase:document.getElementById("treeSpellInput").value});
 });
 
@@ -2732,11 +3015,40 @@ socket.on("potion:answer_result", ({ ingredientIds }) => {
     if (currentScene?.type === "potion_recipe" && Array.isArray(ingredientIds)) potionSelectedIds = ingredientIds.slice();
 });
 
+const CLOAK_ROOM_ASSETS = "/assets/backgrounds/NewYearBG/cloak-inspection/";
+const CLOAK_ZONES = [
+    { name: "Книжные полки", file: "bookshelves" },
+    { name: "Сундуки", file: "trunks" },
+    { name: "Зеркало", file: "mirror" },
+    { name: "Письменный стол", file: "desk" }
+];
 let cloakSelectedZone = null;
+let cloakInspectedZone = null;
+
+function updateCloakInspection() {
+    const detail = CLOAK_ZONES[cloakInspectedZone];
+    const image = document.getElementById("cloakRoomImage");
+    image.src = CLOAK_ROOM_ASSETS + (detail?.file ?? "room") + ".jpg";
+    image.alt = detail?.name ?? "Выручай-комната";
+    document.getElementById("cloakZones").classList.toggle("hidden", Boolean(detail));
+    document.getElementById("cloakActions").classList.toggle("hidden", !detail);
+}
+
+function showCloakSelection() {
+    const choice = CLOAK_ZONES[cloakSelectedZone];
+    document.getElementById("cloakFeedback").textContent = choice
+        ? "Ответ сохранён: " + choice.name + ". Можно изменить до окончания таймера."
+        : "Нажми на участок комнаты, чтобы осмотреть его.";
+    document.querySelectorAll("#cloakZones button").forEach((button, index) => {
+        button.classList.toggle("selected", index === cloakSelectedZone);
+    });
+}
+
 function renderCloakSearch(scene) {
     stopSnitchFlight();
-    document.getElementById("snitchMystery")?.classList.add("hidden");
-    document.getElementById("garlandFire")?.classList.add("hidden");
+    for (const id of ["snitchMystery", "visualNovel", "garlandFire", "potionRecipe", "potionNegativeTest", "treeSpell"]) {
+        document.getElementById(id)?.classList.add("hidden");
+    }
     dialoguePanel?.classList.add("hidden");
     bugSearch?.classList.add("hidden");
     charactersLayer?.replaceChildren();
@@ -2745,38 +3057,41 @@ function renderCloakSearch(scene) {
     document.getElementById("cloakQuestion").textContent = scene.question;
     const zones = document.getElementById("cloakZones");
     zones.replaceChildren();
-    const feedback = document.getElementById("cloakFeedback");
-    feedback.textContent = cloakSelectedZone === null ? "Выбери один из четырёх участков." : "Участок выбран. Ответ можно изменить.";
-    for (let zone = 0; zone < 4; zone++) {
+    CLOAK_ZONES.forEach(({ name }, index) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "cloak-zone cloak-zone-" + zone;
-        button.setAttribute("aria-label", "Участок " + (zone + 1));
-        button.setAttribute("aria-pressed", String(cloakSelectedZone === zone));
-        button.classList.toggle("selected", cloakSelectedZone === zone);
-        const rune = document.createElement("span");
-        rune.className = "cloak-rune";
-        rune.textContent = "✦";
-        button.appendChild(rune);
-        const label = document.createElement("span");
-        label.className = "cloak-zone-label";
-        label.textContent = "Участок " + (zone + 1);
-        button.appendChild(label);
+        button.className = "cloak-zone";
+        button.textContent = name;
         button.addEventListener("click", () => {
             if (isGamePaused || currentScene?.type !== "cloak_search") return;
-            cloakSelectedZone = zone;
-            zones.querySelectorAll("button").forEach((item, index) => {
-                item.classList.toggle("selected", index === zone);
-                item.setAttribute("aria-pressed", String(index === zone));
-            });
-            feedback.textContent = "Участок выбран. Ответ можно изменить.";
-            socket.emit("cloak:answer", { zone });
+            cloakInspectedZone = index;
+            updateCloakInspection();
+            document.getElementById("cloakBack").focus();
         });
         zones.appendChild(button);
-    }
+    });
+    cloakInspectedZone = null;
+    updateCloakInspection();
+    showCloakSelection();
 }
+
+document.getElementById("cloakBack").addEventListener("click", () => {
+    const index = cloakInspectedZone;
+    cloakInspectedZone = null;
+    updateCloakInspection();
+    document.getElementById("cloakZones").children[index]?.focus();
+});
+
+document.getElementById("cloakConfirm").addEventListener("click", () => {
+    if (isGamePaused || currentScene?.type !== "cloak_search" || cloakInspectedZone === null) return;
+    if (!sceneTimerEndsAt || Date.now() + serverTimeOffset >= sceneTimerEndsAt) return;
+    socket.emit("cloak:answer", { zone: cloakInspectedZone });
+});
+
 socket.on("cloak:answer_result", ({ zone }) => {
-    if (currentScene?.type === "cloak_search") cloakSelectedZone = zone;
+    if (currentScene?.type !== "cloak_search") return;
+    cloakSelectedZone = zone;
+    showCloakSelection();
 });
 
 let garlandSelectedAnswer = null;
@@ -2996,7 +3311,7 @@ socket.on("snitch:answer_saved", ({ suspectId }) => {
                 button.classList.toggle("selected",selected);
                 button.setAttribute("aria-pressed",String(selected));
             });
-            document.getElementById("vnVoteStatus").textContent = "Ответ сохранён. Можно изменить до окончания минуты.";
+            document.getElementById("vnVoteStatus").textContent = "Ответ сохранён. Можно изменить до окончания таймера.";
             return;
         }
         const buttons = document.querySelectorAll("#snitchSuspects .snitch-suspect");
@@ -3032,7 +3347,11 @@ socket.on(
             bugSearch.classList.add("hidden");
         }
 
+        const enteredScene = currentScene?.id !== scene.id;
         currentScene = scene;
+        updateScenePresentation(scene);
+        stopVoice();
+        if (enteredScene) playSceneSound(scene.screen?.entrySound);
         stopSnitchFlight();
         document.getElementById("garlandFire")?.classList.add("hidden");
         document.getElementById("cloakSearch")?.classList.add("hidden");
@@ -3040,7 +3359,11 @@ socket.on(
         document.getElementById("potionNegativeTest")?.classList.add("hidden");
         document.getElementById("treeSpell")?.classList.add("hidden");
         document.getElementById("visualNovel")?.classList.add("hidden");
-        if (scene.type === "tree_spell") { treeCurrentRole = null; document.getElementById("treeSpellInput").value = ""; document.getElementById("treeChatMessages").replaceChildren(); }
+        if (scene.type === "tree_spell") {
+            treeCurrentRole = null;
+            document.getElementById("treeSpellInput").value = "";
+            document.getElementById("treeHouseAnnouncements").replaceChildren();
+        }
         if (scene.type === "potion_negative_test") { negativePotionSelectedIds = []; negativePotionOrder = []; }
         if (potionPhaseInterval) { clearInterval(potionPhaseInterval); potionPhaseInterval = null; }
         if (scene.type === "potion_recipe") potionSelectedIds = [];
@@ -3478,6 +3801,9 @@ socket.on(
 
         hideGamePause();
 
+        if (currentScene?.type === "visual_novel" || currentScene?.novelVoting) {
+            playNovelBeatVoice(currentScene);
+        }
         restoreGameControlsAfterResume();
 
         if (
@@ -3678,6 +4004,8 @@ socket.on(
 socket.on(
     "player:kicked",
     ({ message }) => {
+        setBackgroundMusic(null);
+        forgetPlayer();
 
         console.log(
             "Игрок был удалён:",
@@ -3740,9 +4068,119 @@ returnToStartButton.addEventListener(
     }
 );
 
+const pointPluralRules = new Intl.PluralRules("ru");
+
+function renderHouseResults(results, houseScores, container = resultsList, collapsible = false) {
+    const houses = Object.keys(HOUSE_NAMES).map(id => ({
+        id,
+        score: houseScores[id] ?? 0,
+        players: results.filter(player => player.house === id).sort((a, b) => b.score - a.score)
+    })).sort((a, b) => b.score - a.score);
+    const contenders = houses.filter(house => house.players.length || house.score !== 0);
+    const winners = contenders.filter(house => house.score === contenders[0]?.score);
+    if (winners.length) {
+        const heading = document.createElement("h2");
+        heading.className = "house-results-winner";
+        heading.textContent = (winners.length === 1 ? "Победитель — " : "Победители — ") +
+            winners.map(house => HOUSE_NAMES[house.id]).join(", ");
+        container.appendChild(heading);
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "house-results-grid";
+    const details = document.createElement("section");
+    const buttons = [];
+    if (collapsible) {
+        details.id = "vnAwardDetails";
+        details.className = "house-results-card vn-award-details hidden";
+        details.tabIndex = 0;
+    }
+    for (const { id, score, players } of houses) {
+        const card = document.createElement("section");
+        card.className = "house-results-card";
+        card.dataset.house = id;
+        const headingId = container.id + "-" + id;
+        card.setAttribute("aria-labelledby", headingId);
+
+        const header = document.createElement(collapsible ? "button" : "header");
+        header.className = "house-results-header";
+        const crest = document.createElement("img");
+        crest.src = "/assets/backgrounds/NewYearBG/Faculty/" + HOUSE_CRESTS[id];
+        crest.alt = "";
+        const heading = document.createElement(collapsible ? "span" : "h3");
+        heading.className = "house-results-name";
+        heading.id = headingId;
+        heading.textContent = HOUSE_NAMES[id];
+        const total = document.createElement(collapsible ? "span" : "p");
+        total.className = "house-results-total";
+        const unit = { one: "очко", few: "очка", many: "очков" }[pointPluralRules.select(score)] || "очков";
+        total.textContent = score + " " + unit;
+        header.append(crest, heading, total);
+
+        const table = document.createElement("table");
+        table.setAttribute("aria-labelledby", headingId);
+        const columns = table.createTHead().insertRow();
+        for (const label of ["Участник", "Очки"]) {
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            cell.textContent = label;
+            columns.appendChild(cell);
+        }
+
+        const body = table.createTBody();
+        for (const player of players) {
+            const row = body.insertRow();
+            const name = document.createElement("th");
+            name.scope = "row";
+            name.textContent = player.nickname;
+            row.appendChild(name);
+            row.insertCell().textContent = player.score;
+        }
+        if (!players.length) {
+            const empty = body.insertRow().insertCell();
+            empty.colSpan = 2;
+            empty.textContent = "Нет участников";
+        }
+
+        card.appendChild(header);
+        if (collapsible) {
+            header.type = "button";
+            header.setAttribute("aria-controls", details.id);
+            header.setAttribute("aria-expanded", "false");
+            buttons.push(header);
+            header.addEventListener("click", () => {
+                const open = header.getAttribute("aria-expanded") !== "true";
+                for (const button of buttons) button.setAttribute("aria-expanded", String(open && button === header));
+                details.classList.toggle("hidden", !open);
+                if (open) {
+                    details.dataset.house = id;
+                    details.setAttribute("aria-labelledby", headingId);
+                    details.replaceChildren(table);
+                    details.scrollTop = 0;
+                } else {
+                    details.replaceChildren();
+                }
+            });
+        } else {
+            card.appendChild(table);
+        }
+        grid.appendChild(card);
+    }
+    container.appendChild(grid);
+    if (collapsible) container.appendChild(details);
+}
+
 socket.on(
     "game:finished",
     ({ results, houseScores, correctSuspectId }) => {
+        stopVoice();
+        setBackgroundMusic(houseScores ? "triumph" : null);
+        document.getElementById("miniGameSceneNumber").classList.add("hidden");
+        if (houseScores && currentScene?.tournamentResults) {
+            stopSceneTimer();
+            renderVisualNovel(currentScene, true, true);
+            return;
+        }
 
         console.log(
             "Игра завершена. Результаты:",
@@ -3760,7 +4198,8 @@ socket.on(
         resultsScreen.classList.remove("hidden");
 
         // Очищаем старый список
-        resultsList.innerHTML = "";
+        resultsScreen.classList.toggle("house-results", Boolean(houseScores));
+        resultsList.replaceChildren();
         if (correctSuspectId === "ron" && !houseScores) {
             const answer = document.createElement("p");
             answer.textContent = "Итак, вор — Рональд Рандомли! Снитч найден и возвращён. Но это только начало! Первое испытание Турнира — поймать снитч!";
@@ -3769,33 +4208,7 @@ socket.on(
         }
 
         if (houseScores) {
-            const heading = document.createElement("h2");
-            heading.textContent = "🏆 Турнир Четырёх Факультетов — итоговый рейтинг";
-            resultsList.appendChild(heading);
-            const names = {
-                gryffindor: "🦁 Гриффиндев", slytherin: "🐍 Фичерин",
-                ravenclaw: "🦅 Кодтевран", hufflepuff: "🦡 Пуффентест"
-            };
-            const sorted = Object.entries(houseScores).sort((a, b) => b[1] - a[1]);
-            for (const [house, score] of sorted) {
-                const row = document.createElement("p");
-                row.textContent = `${names[house] || house}: ${score} очков`;
-                resultsList.appendChild(row);
-            }
-            const winner = sorted[0];
-            if (winner) {
-                const win = document.createElement("h2");
-                win.textContent = "🏆 Победитель: " + (names[winner[0]] || winner[0]);
-                resultsList.prepend(win);
-            }
-            const personal = document.createElement("h3");
-            personal.textContent = "Личные результаты";
-            resultsList.appendChild(personal);
-            for (const player of results || []) {
-                const line = document.createElement("p");
-                line.textContent = player.nickname + " — " + player.score + " очков";
-                resultsList.appendChild(line);
-            }
+            renderHouseResults(results || [], houseScores);
             if (correctSuspectId) {
                 const answer = document.createElement("p");
                 answer.textContent = "Итак, вор — Рональд Рандомли! Снитч найден и возвращён. Но это только начало! Первое испытание Турнира — поймать снитч!";
