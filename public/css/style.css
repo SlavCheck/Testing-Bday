@@ -3359,7 +3359,8 @@ button:disabled {
 .vn-text{font-size:clamp(17px,2.1vw,24px);line-height:1.5;min-height:65px}
 #vnNext{border:1px solid #f2d69c;border-radius:8px;padding:12px 22px;background:#b58a44;color:#111e2e;font:700 16px system-ui,sans-serif;cursor:pointer}
 #vnNext:disabled{opacity:.5;cursor:default}
-@media(max-width:620px){.vn-top{padding:15px;font-size:12px}.vn-characters{gap:5px;padding:0 8px}.vn-character{font-size:10px;width:23vw;height:clamp(95px,22vh,175px)}.vn-dialogue{margin:8px auto 12px;padding:15px;min-height:190px}.vn-speaker{font-size:17px}.vn-text{font-size:17px}}
+@media(max-width:767px){.vn-top{padding-top:52px}}
+@media(max-width:620px){.vn-top{padding-inline:15px;font-size:12px}.vn-characters{gap:5px;padding:0 8px}.vn-character{font-size:10px;width:23vw;height:clamp(95px,22vh,175px)}.vn-dialogue{margin:8px auto 12px;padding:15px;min-height:190px}.vn-speaker{font-size:17px}.vn-text{font-size:17px}}
 
 
 
@@ -3810,4 +3811,40 @@ button:disabled {
     .house-results .house-results-grid {
         grid-template-columns: minmax(0, 1fr);
     }
+}
+
+.answer-reveal-target:disabled {
+    border-color: #9af4b8;
+    box-shadow: inset 0 0 0 2px #9af4b8, 0 0 16px #72f5a46b;
+    opacity: 1;
+}
+
+:has(> .answer-reveal-label) { position: relative; }
+
+.answer-reveal-label {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 50%;
+    max-width: 100%;
+    padding: 6px 12px;
+    transform: translate(-50%, -68%);
+    border: 1px solid #9af4b8;
+    border-radius: 999px;
+    background: #102b20;
+    color: #b6ffd0;
+    text-align: center;
+    font: 800 clamp(12px, 2.4vw, 18px) system-ui, sans-serif;
+    pointer-events: none;
+    animation: answer-reveal-fade var(--answer-reveal-duration, 3s) ease-out both;
+}
+
+@keyframes answer-reveal-fade {
+    0% { opacity: 0; transform: translate(-50%, -42%); }
+    12%, 70% { opacity: 1; transform: translate(-50%, -68%); }
+    100% { opacity: 0; transform: translate(-50%, -110%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .answer-reveal-label { animation: none; }
 }

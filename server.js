@@ -754,6 +754,7 @@ function sendPlayerState(socket, game, player) {
         status: game.status,
     
         scene: publicGameScene(game),
+        answerReveal: game.answerReveal ?? null,
         cloakAnswer: player.cloakAnswer ?? null,
         potionAnswer: player.potionAnswer || [],
         negativePotionAnswer: player.negativePotionAnswer || [],
@@ -989,6 +990,7 @@ function awardVotingPoints(game, scene, winner) {
  * 3. если ничего нет — игра завершена
  */
 function startStoryPhase(game, scene) {
+    game.answerReveal = null;
     game.tournamentResults = scene.id === "novel-18" ? getTournamentResults(game) : null;
     if (scene.type === "tree_spell") {
         startTreeSpell(game, scene);
@@ -1011,8 +1013,27 @@ function startStoryPhase(game, scene) {
     startSceneTimer(game, scene.duration);
     io.to(`game_${game.id}`).emit("game:started", { scene: publicGameScene(game), timer: game.sceneTimer });
 }
+const REVEALED_ANSWER_IDS = {
+    "snitch-theft": ["ron"],
+    "garland-fire": ["incendio"],
+    "invisibility-cloak": [invisibilityCloak.correctZone],
+    "potion-recipe": potionRecipe.correctIds,
+    "potion-negative-test": potionNegativeTest.correctIds
+};
+
 function moveToNextScene(game) {
     if (game.gameType !== "classic") {
+        const sceneId = game.currentScene?.id;
+        const correctIds = REVEALED_ANSWER_IDS[sceneId];
+        if (correctIds && !game.answerReveal) {
+            game.answerReveal = { sceneId, correctIds };
+            startSceneTimer(game, 3);
+            io.to("game_" + game.id).emit("minigame:answer_reveal", {
+                reveal: game.answerReveal,
+                timer: game.sceneTimer
+            });
+            return;
+        }
         const nextPhase = storyPhases[storyPhases.indexOf(game.currentScene) + 1];
         if (nextPhase) startStoryPhase(game, nextPhase);
         else finishTreeGame(game);
@@ -2407,6 +2428,7 @@ socket.on(
     socket.on("snitch:answer", ({ suspectId } = {}) => {
         if (!socket.gameId) return;
         const game = games.get(socket.gameId);
+        if (game?.answerReveal) return;
         if (!game || game.status !== "playing" ||
             game.currentScene?.id !== "snitch-theft" ||
             !game.sceneTimer || Date.now() >= game.sceneTimer.endsAt) return;
@@ -2451,6 +2473,7 @@ socket.on(
     socket.on("garland:answer", ({ answerId } = {}) => {
         if (!socket.gameId || typeof answerId !== "string") return;
         const game = games.get(socket.gameId);
+        if (game?.answerReveal) return;
         if (!game || game.status !== "playing" || game.currentScene?.id !== "garland-fire" ||
             !game.sceneTimer || Date.now() >= game.sceneTimer.endsAt) return;
         if (!garlandFire.options.some(option => option.id === answerId)) return;
@@ -2495,6 +2518,7 @@ socket.on(
     socket.on("potion-negative:answer", ({ optionIds } = {}) => {
         if (!socket.gameId || !Array.isArray(optionIds) || optionIds.length > 2) return;
         const game = games.get(socket.gameId);
+        if (game?.answerReveal) return;
         if (!game || game.status !== "playing" || game.currentScene?.id !== "potion-negative-test" ||
             !game.sceneTimer || Date.now() >= game.sceneTimer.endsAt) return;
         const validIds = new Set(potionNegativeTest.options.map(option => option.id));
@@ -2510,6 +2534,7 @@ socket.on(
     socket.on("potion:answer", ({ ingredientIds } = {}) => {
         if (!socket.gameId || !Array.isArray(ingredientIds) || ingredientIds.length > 6) return;
         const game = games.get(socket.gameId);
+        if (game?.answerReveal) return;
         if (!game || game.status !== "playing" || game.currentScene?.id !== "potion-recipe" ||
             !game.sceneTimer || Date.now() >= game.sceneTimer.endsAt ||
             Date.now() < game.sceneTimer.endsAt - (potionRecipe.duration - potionRecipe.memorizeSeconds) * 1000) return;
@@ -2526,6 +2551,7 @@ socket.on(
     socket.on("cloak:answer", ({ zone } = {}) => {
         if (!socket.gameId || !Number.isInteger(zone) || zone < 0 || zone > 3) return;
         const game = games.get(socket.gameId);
+        if (game?.answerReveal) return;
         if (!game || game.status !== "playing" || game.currentScene?.id !== "invisibility-cloak" ||
             !game.sceneTimer || Date.now() >= game.sceneTimer.endsAt) return;
         const player = [...game.players.values()].find(p => p.socketId === socket.id);

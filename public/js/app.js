@@ -8,7 +8,7 @@ let currentScene = null;
 let currentVoice = null;
 let novelAdvanceTimer = null;
 let novelEndCountdownAt = null;
-const NOVEL_END_DELAY_MS = 5000;
+const NOVEL_END_DELAY_MS = 3000;
 const treeAnnouncementQueue = [];
 let treeAnnouncementAudio = null;
 let isGamePaused = false;
@@ -99,12 +99,10 @@ function setBackgroundMusic(track) {
 }
 
 function updateScenePresentation(scene) {
-    // The server timer is a fallback for dialogue, so only show the actual closing countdown.
-    sceneTimer.classList.toggle("hidden", scene?.type === "visual_novel");
     setBackgroundMusic(MUSIC_BY_SCENE[scene?.id] ?? MUSIC_BY_SCREEN[scene?.screen?.number] ?? null);
     const indicator = document.getElementById("miniGameSceneNumber");
     indicator.textContent = formatStoryScene(scene?.storyScene);
-    indicator.classList.toggle("hidden", !scene?.storyScene || scene.type === "visual_novel" || scene.novelVoting);
+    indicator.classList.toggle("hidden", !scene?.storyScene);
 }
 
 const musicToggle = document.getElementById("musicToggle");
@@ -1286,10 +1284,7 @@ function stopVoice() {
     treeAnnouncementAudio = null;
     clearTimeout(novelAdvanceTimer);
     novelAdvanceTimer = null;
-    if (novelEndCountdownAt !== null) {
-        novelEndCountdownAt = null;
-        if (currentScene?.type === "visual_novel") sceneTimer.classList.add("hidden");
-    }
+    novelEndCountdownAt = null;
 
     if (!currentVoice) {
         return;
@@ -1783,6 +1778,7 @@ socket.on(
         snitchAnswer,
         potionAnswer,
         negativePotionAnswer,
+        answerReveal,
         cloakAnswer,
         treeRole,
         score,
@@ -1948,6 +1944,8 @@ socket.on(
          * ------------------------------------------------- */
         currentScene = scene;
         updateScenePresentation(scene);
+        clearAnswerReveal();
+        if (answerReveal) queueMicrotask(() => showAnswerReveal(answerReveal, timer));
         if (scene.novelVoting) {
             renderNovelVoting(scene, snitchAnswer);
             return;
@@ -2663,10 +2661,8 @@ function playNovelBeatVoice(scene) {
             const wait = Math.max(0, Math.min(NOVEL_END_DELAY_MS, remaining));
             novelEndCountdownAt = performance.now() + wait;
             renderSceneTimerRemaining(wait);
-            sceneTimer.classList.remove("hidden");
             novelAdvanceTimer = setTimeout(() => {
                 if (!isCurrent() || !sceneTimerEndsAt) return;
-                sceneTimer.classList.add("hidden");
                 socket.emit("novel:finished", { sceneId: scene.id, endsAt: sceneTimerEndsAt });
             }, wait);
         };
@@ -2738,7 +2734,6 @@ function renderVisualNovel(scene, preserve = false, finished = false) {
     visualNovel.classList.remove("hidden");
     visualNovel.querySelector(".vn-dialogue").classList.toggle("hidden", finished);
     visualNovel.querySelector(".vn-top").classList.toggle("hidden", finished);
-    document.getElementById("vnAct").textContent = formatStoryScene(scene.storyScene);
     document.getElementById("vnSceneTitle").textContent = scene.novelVoting ? "" : scene.storyScene?.title || screen.title;
     const background = document.getElementById("vnBackground");
     const backgroundFile = screen.backgroundFile || VN_ASSETS.backgrounds[screen.number];
@@ -2781,6 +2776,56 @@ document.getElementById("vnPrev")?.addEventListener("click", () => {
     if (vnBeatIndex > 0) { vnBeatIndex--; renderVisualNovel(currentScene,true); }
 });
 document.getElementById("vnNext")?.addEventListener("click", advanceNovelBeat);
+const ANSWER_REVEAL_GROUPS = {
+    "snitch-theft": "vnVoteOptions",
+    "garland-fire": "garlandOptions",
+    "invisibility-cloak": "cloakZones",
+    "potion-recipe": "potionIngredients",
+    "potion-negative-test": "potionNegativeOptions"
+};
+
+function clearAnswerReveal() {
+    document.getElementById("answerRevealLabel")?.remove();
+}
+
+function showAnswerReveal(reveal, timer) {
+    if (currentScene?.id !== reveal.sceneId) return;
+    clearAnswerReveal();
+    const group = document.getElementById(ANSWER_REVEAL_GROUPS[reveal.sceneId]);
+    if (reveal.sceneId === "invisibility-cloak") {
+        cloakInspectedZone = null;
+        updateCloakInspection();
+    }
+    if (reveal.sceneId === "potion-recipe") {
+        if (!group.childElementCount) renderPotionRecipe(currentScene, { endsAt: Date.now() });
+        clearInterval(potionPhaseInterval);
+        potionPhaseInterval = null;
+    }
+    const correctIds = new Set(reveal.correctIds.map(String));
+    let correctZone;
+    for (const button of group.querySelectorAll("button")) {
+        const correct = correctIds.has(button.dataset.revealAnswer);
+        button.disabled = true;
+        button.classList.remove("selected");
+        button.classList.toggle("answer-reveal-target", correct);
+        if (correct && reveal.sceneId === "invisibility-cloak") correctZone = button;
+    }
+    const label = document.createElement("span");
+    label.id = "answerRevealLabel";
+    label.className = "answer-reveal-label";
+    label.setAttribute("role", "status");
+    label.textContent = "Правильный ответ!";
+    const remaining = timer?.endsAt ? timer.endsAt - (timer.serverNow ?? Date.now()) : timer?.remainingMs;
+    label.style.setProperty("--answer-reveal-duration", Math.max(100, remaining ?? 3000) + "ms");
+    (correctZone ?? group).appendChild(label);
+}
+
+socket.on("minigame:answer_reveal", ({ reveal, timer }) => {
+    if (currentScene?.id !== reveal.sceneId) return;
+    if (timer?.endsAt) startSceneTimer(timer.endsAt, timer.serverNow);
+    showAnswerReveal(reveal, timer);
+});
+
 function renderNovelVoting(scene, answer = null) {
     savedSnitchAnswer = answer;
     renderVisualNovel(scene);
@@ -2798,6 +2843,7 @@ function renderNovelVoting(scene, answer = null) {
         name.textContent = suspect.name;
         button.append(portrait, name);
         button.dataset.suspect = suspect.id;
+        button.dataset.revealAnswer = suspect.id;
         button.classList.toggle("selected",savedSnitchAnswer === suspect.id);
         button.setAttribute("aria-pressed",String(savedSnitchAnswer === suspect.id));
         button.addEventListener("click", () => {
@@ -2920,6 +2966,7 @@ function renderNegativePotionTest(scene, timer, restoredAnswer) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "potion-negative-option";
+            button.dataset.revealAnswer = option.id;
             button.textContent = (negativePotionSelectedIds.includes(option.id) ? "✓ " : "") + option.label;
             button.classList.toggle("selected", negativePotionSelectedIds.includes(option.id));
             button.setAttribute("aria-pressed", String(negativePotionSelectedIds.includes(option.id)));
@@ -2993,6 +3040,7 @@ function renderPotionRecipe(scene, timer, restoredAnswer) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "potion-ingredient";
+            button.dataset.revealAnswer = item.id;
             button.textContent = (potionSelectedIds.includes(item.id) ? "✓ " : "") + item.label;
             button.classList.toggle("selected", potionSelectedIds.includes(item.id));
             button.disabled = memorizing || expired || isGamePaused;
@@ -3061,6 +3109,7 @@ function renderCloakSearch(scene) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "cloak-zone";
+        button.dataset.revealAnswer = String(index);
         button.textContent = name;
         button.addEventListener("click", () => {
             if (isGamePaused || currentScene?.type !== "cloak_search") return;
@@ -3113,6 +3162,7 @@ function renderGarlandFire(scene) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "garland-option";
+        button.dataset.revealAnswer = option.id;
         button.textContent = option.label;
         button.classList.toggle("selected", garlandSelectedAnswer === option.id);
         button.setAttribute("aria-pressed", String(garlandSelectedAnswer === option.id));
@@ -3347,6 +3397,7 @@ socket.on(
             bugSearch.classList.add("hidden");
         }
 
+        clearAnswerReveal();
         const enteredScene = currentScene?.id !== scene.id;
         currentScene = scene;
         updateScenePresentation(scene);
