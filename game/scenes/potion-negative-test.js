@@ -1,7 +1,7 @@
 "use strict";
 module.exports = {
  id:"potion-negative-test",type:"potion_negative_test",
- title:"Негативное тестирование зелья",duration:30,points:30,
+ title:"Негативное тестирование зелья",duration:30,pointsPerCorrect:10,fullSelectionPoints:30,
  question:"Документация: действие зелья длится ровно один час; через два часа возможна сонливость; запрещено смешивать зелье с алкоголем. Выберите два негативных сценария.",
  options:[
  {id:"thirty_minutes",label:"А. Проверить, действует ли удача через 30 минут"},

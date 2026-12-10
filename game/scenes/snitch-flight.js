@@ -6,6 +6,6 @@ module.exports = {
   duration: 60,
   greenWindows: [8, 18, 28, 38, 48],
   greenDurationMs: 1000,
-  greenPoints: 10,
-  redPoints: -5
+  greenPoints: 20,
+  redPoints: -10
 };

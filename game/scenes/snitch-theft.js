@@ -23,5 +23,5 @@ module.exports = {
         { id: "hermione", name: "Гермина Грейдтест", image: "/assets/characters/NewYearsCH/Hermione.png" },
         { id: "draco", name: "Драко Малфич", image: "/assets/characters/NewYearsCH/Malfoy.png" }
     ],
-    points: 30
+    points: 50
 };

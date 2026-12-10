@@ -12,5 +12,5 @@ module.exports = {
     { id: "alohomora", label: "Алохомора" },
     { id: "wingardium", label: "Вингардиум Левиоса" }
   ],
-  points: 30
+  points: 50
 };

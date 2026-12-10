@@ -6,5 +6,5 @@ module.exports = {
   duration: 60,
   question: "Осмотри участки комнаты. Ищи необычное мерцание и подтверди свой выбор.",
   correctZone: 2,
-  points: 30
+  points: 50
 };

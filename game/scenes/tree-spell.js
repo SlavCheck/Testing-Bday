@@ -1,2 +1,2 @@
 "use strict";
-module.exports={id:"tree-spell",type:"tree_spell",title:"Собери заклинание",duration:120,points:30,background:"/assets/backgrounds/NewYearBG/hall_error_tech_new_year.png",text:"Сообщите друг другу свои слова и их номера. Соберите заклинание и введите его целиком."};
+module.exports={id:"tree-spell",type:"tree_spell",title:"Собери заклинание",duration:120,background:"/assets/backgrounds/NewYearBG/hall_error_tech_new_year.png",text:"Сообщите друг другу свои слова и их номера. Соберите заклинание и введите его целиком."};

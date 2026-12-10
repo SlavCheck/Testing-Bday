@@ -168,12 +168,23 @@ const games = new Map();
 // --------------------------------------------------
 // HELPERS
 // --------------------------------------------------
+const TREE_PLACEMENT_POINTS = [
+    { submitter: 100, teammate: 50 },
+    { submitter: 90, teammate: 40 },
+    { submitter: 80, teammate: 30 },
+    { submitter: 70, teammate: 25 }
+];
 const TREE_SPELLS = {
     gryffindor: "СМЕЛОСТЬ СПАСАЕТ НАШ НОВОГОДНИЙ РЕЛИЗ",
     ravenclaw: "ЗНАНИЯ ПОМОГАЮТ ИСПРАВИТЬ ЛЮБЫЕ ОШИБКИ",
     hufflepuff: "ВМЕСТЕ МЫ НАЙДЁМ ВСЕ БАГИ",
     slytherin: "ХИТРОСТЬ ПРЕВРАЩАЕТ БАГИ В ФИЧИ"
 };
+function selectionPoints(selectedIds, { correctIds, pointsPerCorrect, fullSelectionPoints }) {
+    const correctCount = correctIds.filter(id => selectedIds.includes(id)).length;
+    return correctCount === correctIds.length ? fullSelectionPoints : correctCount * pointsPerCorrect;
+}
+
 function normalizeSpell(text) {
     return String(text || "").normalize("NFC").trim().replace(/\s+/g, " ").toLocaleUpperCase("ru-RU");
 }
@@ -2465,8 +2476,14 @@ socket.on(
             socket.emit("tree:submit_result", {correct:false});
             return;
         }
+        const placementIndex = Object.values(game.treeTeams).filter(entry => entry.solved).length;
+        const { submitter, teammate } = TREE_PLACEMENT_POINTS[placementIndex];
         team.solved = true;
-        for (const member of game.players.values()) if (member.house === player.house) member.score += treeSpell.points;
+        for (const member of game.players.values()) {
+            if (member.house === player.house) {
+                member.score += member.id === player.id ? submitter : teammate;
+            }
+        }
         const { text, voice } = treeHouseAnnouncements[player.house];
         io.to("game_" + game.id).emit("tree:house_solved", {
             house: player.house,
@@ -2484,10 +2501,8 @@ socket.on(
         if (new Set(optionIds).size !== optionIds.length || optionIds.some(id => !validIds.has(id))) return;
         const player = [...game.players.values()].find(p => p.socketId === socket.id);
         if (!player) return;
-        const correct = ids => ids.length === 2 && potionNegativeTest.correctIds.every(id => ids.includes(id));
-        const wasCorrect = correct(player.negativePotionAnswer || []);
-        const isCorrect = correct(optionIds);
-        if (wasCorrect !== isCorrect) player.score += isCorrect ? potionNegativeTest.points : -potionNegativeTest.points;
+        player.score += selectionPoints(optionIds, potionNegativeTest) -
+            selectionPoints(player.negativePotionAnswer || [], potionNegativeTest);
         player.negativePotionAnswer = optionIds.slice();
         socket.emit("potion-negative:answer_result", { optionIds: player.negativePotionAnswer });
     });
@@ -2502,10 +2517,8 @@ socket.on(
         if (new Set(ingredientIds).size !== ingredientIds.length || ingredientIds.some(id => !valid.has(id))) return;
         const player = [...game.players.values()].find(p => p.socketId === socket.id);
         if (!player) return;
-        const correct = ids => ids.length === 6 && potionRecipe.correctIds.every(id => ids.includes(id));
-        const previousCorrect = correct(player.potionAnswer || []);
-        const nextCorrect = correct(ingredientIds);
-        if (previousCorrect !== nextCorrect) player.score += nextCorrect ? potionRecipe.points : -potionRecipe.points;
+        player.score += selectionPoints(ingredientIds, potionRecipe) -
+            selectionPoints(player.potionAnswer || [], potionRecipe);
         player.potionAnswer = ingredientIds.slice();
         socket.emit("potion:answer_result", { ingredientIds: player.potionAnswer });
     });
