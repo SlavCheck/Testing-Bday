@@ -3,12 +3,9 @@ const socket = io();
 // ==================================================
 // VOICE
 // ==================================================
-let voiceEnabled = localStorage.getItem("starTestQuest_voiceEnabled") === "true";
+let voiceEnabled = bugwartsFx.levels.voice > 0;
 let currentScene = null;
 let currentVoice = null;
-let novelAdvanceTimer = null;
-let novelEndCountdownAt = null;
-const NOVEL_END_DELAY_MS = 3000;
 const treeAnnouncementQueue = [];
 let treeAnnouncementAudio = null;
 let isGamePaused = false;
@@ -31,7 +28,7 @@ const MUSIC_BY_SCENE = {
     "tree-spell": "spell"
 };
 
-let musicEnabled = localStorage.getItem("bugwarts_musicEnabled") !== "false";
+let musicEnabled = bugwartsFx.levels.music > 0;
 let musicTrack = null;
 let musicContext = null;
 let musicGain = null;
@@ -39,9 +36,11 @@ let musicSource = null;
 let musicOffset = 0;
 let musicStartedAt = 0;
 let musicGeneration = 0;
+let sortingChord = null;
 const musicBuffers = new Map();
 
 function pauseBackgroundMusic() {
+    stopSortingChord();
     musicGeneration++;
     if (!musicSource) return;
     musicOffset = (musicOffset + musicContext.currentTime - musicStartedAt) % musicSource.buffer.duration;
@@ -99,35 +98,45 @@ function setBackgroundMusic(track) {
 }
 
 function updateScenePresentation(scene) {
+    stopSortingEffect();
     setBackgroundMusic(MUSIC_BY_SCENE[scene?.id] ?? MUSIC_BY_SCREEN[scene?.screen?.number] ?? null);
     const indicator = document.getElementById("miniGameSceneNumber");
     indicator.textContent = formatStoryScene(scene?.storyScene);
     indicator.classList.toggle("hidden", !scene?.storyScene);
 }
 
-const musicToggle = document.getElementById("musicToggle");
-function updateMusicToggle() {
-    musicToggle.setAttribute("aria-pressed", String(musicEnabled));
-}
-updateMusicToggle();
-musicToggle.addEventListener("click", () => {
-    musicEnabled = !musicEnabled;
-    localStorage.setItem("bugwarts_musicEnabled", String(musicEnabled));
-    updateMusicToggle();
-    if (musicEnabled) playBackgroundMusic();
-    else pauseBackgroundMusic();
-});
-document.addEventListener("click", () => {
-    if (!musicEnabled) return;
+function enableMusicOnGesture() {
+    if (!window.AudioContext) return;
     if (!musicContext) {
         musicContext = new AudioContext();
         musicGain = musicContext.createGain();
-        musicGain.gain.value = 0.14;
+        musicGain.gain.value = .088 * bugwartsFx.levels.music;
         musicGain.connect(musicContext.destination);
     }
+    if (musicContext.state === "suspended") musicContext.resume().catch(console.warn);
     playBackgroundMusic();
+}
+document.getElementById("audioMixer").addEventListener("volumechange", () => {
+    const musicOn = bugwartsFx.levels.music > 0;
+    if (musicOn !== musicEnabled) {
+        musicEnabled = musicOn;
+        if (musicEnabled) playBackgroundMusic();
+        else pauseBackgroundMusic();
+    }
+    const voiceOn = bugwartsFx.levels.voice > 0;
+    if (voiceOn !== voiceEnabled) {
+        voiceEnabled = voiceOn;
+        applyVoiceSetting();
+    }
+    if (!musicContext) return;
+    musicGain.gain.setTargetAtTime(.088 * bugwartsFx.levels.music, musicContext.currentTime, .02);
+    sortingChord?.gain.setTargetAtTime(bugwartsFx.levels.music * 4, musicContext.currentTime, .02);
 });
-socket.on("disconnect", () => pauseBackgroundMusic());
+document.addEventListener("click", enableMusicOnGesture);
+socket.on("disconnect", () => {
+    pauseBackgroundMusic();
+    bugwartsFx.clear();
+});
 setBackgroundMusic("welcome");
 
 let bugSearchState = {
@@ -155,7 +164,7 @@ function playVoice(src) {
     currentVoice =
         new Audio(src);
 
-    currentVoice.volume = 1;
+    bugwartsFx.track(currentVoice, "voice");
 
     currentVoice.play()
         .catch(error => {
@@ -206,7 +215,7 @@ document.addEventListener(
 
         // При восстановлении игры приветственная
         // озвучка больше не должна запускаться.
-        if (isRestoredSession || voiceToggle.contains(event.target) || joinScreen.classList.contains("hidden")) {
+        if (isRestoredSession || event.target.closest("#audioMixer, #mixerToggle") || joinScreen.classList.contains("hidden")) {
             return;
         }
 
@@ -289,16 +298,14 @@ const sceneTransitionNext =
         "sceneTransitionNext"
     );
 
-const voiceToggle =
-    document.getElementById(
-        "voiceToggle"
-    );
-
 const welcomeVoice =
     document.getElementById(
         "welcomeVoice"
     );
-if (welcomeVoice) welcomeVoice.src = "/assets/sounds/bugwarts-voice/welcome.mp3";
+if (welcomeVoice) {
+    welcomeVoice.src = "/assets/sounds/bugwarts-voice/welcome.mp3";
+    bugwartsFx.track(welcomeVoice, "voice");
+}
 
 const teamVoice =
     document.getElementById(
@@ -393,6 +400,7 @@ const CLASSIC_TEAM_NAMES = {
     critic: "🔎 Критики"
 };
 function showAssignedGroup(house, team, gameType) {
+    stopSortingEffect();
     const isClassic = gameType === "classic" || (!house && team in CLASSIC_TEAM_NAMES);
     const heading = document.getElementById("assignmentHeading");
     if (heading) heading.textContent = isClassic ? "Твоя команда определена!" : "Твой факультет определён!";
@@ -501,6 +509,7 @@ function showGamePause() {
     createPauseOverlay();
 
     isGamePaused = true;
+    bugwartsFx.pause(true);
     pauseBackgroundMusic();
 
     pauseOverlay.classList.remove(
@@ -548,6 +557,7 @@ function hideGamePause() {
     createPauseOverlay();
 
     isGamePaused = false;
+    bugwartsFx.pause(false);
     playBackgroundMusic();
 
     pauseOverlay.classList.remove(
@@ -1282,9 +1292,6 @@ function stopVoice() {
     treeAnnouncementQueue.length = 0;
     treeAnnouncementAudio?.pause();
     treeAnnouncementAudio = null;
-    clearTimeout(novelAdvanceTimer);
-    novelAdvanceTimer = null;
-    novelEndCountdownAt = null;
 
     if (!currentVoice) {
         return;
@@ -1295,78 +1302,102 @@ function stopVoice() {
     currentVoice = null;
 }
 
-function updateVoiceToggle() {
+const reducedEffects = matchMedia("(prefers-reduced-motion: reduce)");
+let sortingRun = 0;
 
-    if (!voiceToggle) {
-        return;
-    }
-
-    if (voiceEnabled) {
-
-        voiceToggle.textContent =
-            "🔊 Озвучка: ВКЛ";
-
-    } else {
-
-        voiceToggle.textContent =
-            "🔇 Озвучка: ВЫКЛ";
-
-    }
-
+function stopSortingChord() {
+    if (sortingChord) sortingChord.disconnect();
+    sortingChord = null;
 }
 
-updateVoiceToggle();
+function playSortingChord() {
+    if (!musicEnabled || musicContext?.state !== "running") return;
+    const ctx = musicContext;
+    const output = ctx.createGain();
+    output.gain.value = bugwartsFx.levels.music * 4;
+    sortingChord = output;
+    output.connect(ctx.destination);
+    // A soft ascending D-major fanfare with a bell overtone.
+    const notes = [293.66, 440, 587.33, 739.99, 880, 1174.66];
+    notes.forEach((hz, i) => {
+        const start = ctx.currentTime + [0, .1, .2, .31, .42, .42][i];
+        for (const [ratio, volume, decay] of [[1, .036, 1.35], [2.01, .008, .58]]) {
+            const tone = ctx.createOscillator();
+            const amp = ctx.createGain();
+            tone.frequency.value = hz * ratio;
+            amp.gain.setValueAtTime(0, start);
+            amp.gain.linearRampToValueAtTime(volume, start + .025);
+            amp.gain.exponentialRampToValueAtTime(.0001, start + decay);
+            tone.connect(amp).connect(output);
+            tone.start(start);
+            tone.stop(start + decay);
+        }
+    });
+}
+
+function stopSortingEffect() {
+    sortingRun++;
+    stopSortingChord();
+    waitingScreen.classList.remove("sorting", "awaiting-crest");
+    waitingScreen.querySelector(".sorting-dust")?.remove();
+}
+
+async function announceHouse() {
+    if (!waitingScreen.dataset.house) return;
+    const run = sortingRun;
+    const crest = document.getElementById("assignedHouseCrest");
+    waitingScreen.classList.add("awaiting-crest");
+    // Don't hold up the Hat if a large PNG is slow to arrive.
+    await Promise.race([crest.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1200))]);
+    if (run !== sortingRun || waitingScreen.classList.contains("hidden")) return;
+    waitingScreen.classList.remove("awaiting-crest");
+    playHouseMotto();
+    playSortingChord();
+    waitingScreen.classList.add("sorting");
+    if (!reducedEffects.matches) {
+        const dust = document.createElement("div");
+        dust.className = "sorting-dust";
+        dust.setAttribute("aria-hidden", "true");
+        crest.parentElement.append(dust);
+        const radius = Math.max(90, crest.clientWidth / 2);
+        for (let i = 0; i < 68; i++) {
+            const spark = document.createElement("i");
+            dust.append(spark);
+            const angle = i * 2.4;
+            const distance = radius * (.85 + Math.random() * .75);
+            const at = (r, a, scale) => `translate(${r * Math.cos(a)}px, ${r * Math.sin(a)}px) scale(${scale})`;
+            spark.animate([
+                { transform: at(distance, angle, .2), opacity: 0 },
+                { transform: at(distance * .8, angle + .3, 1), opacity: 1, offset: .19 },
+                { transform: at(distance * .25, angle + .7, .45), opacity: .9, offset: .48 },
+                { transform: at(distance * .75, angle + 1, 1.2), opacity: 1, offset: .68 },
+                { transform: at(distance, angle + 1.2, 0), opacity: 0 }
+            ], { duration: 1150 + Math.random() * 550, delay: Math.random() * 250, fill: "both" });
+        }
+    }
+    setTimeout(() => { if (run === sortingRun) stopSortingEffect(); }, 2100);
+}
 
 function playHouseMotto() {
     const house = waitingScreen.dataset.house;
     if (house) playVoice(`/assets/sounds/bugwarts-voice/house-${house}-assignment.mp3`);
 }
 
-voiceToggle.addEventListener(
-    "click",
-    () => {
-
-        voiceEnabled =
-            !voiceEnabled;
-
-
-        localStorage.setItem(
-            "starTestQuest_voiceEnabled",
-            voiceEnabled
-        );
-
-
-        updateVoiceToggle();
-
-
-        if (!voiceEnabled) {
-
-            // Останавливаем стартовую озвучку
-            if (welcomeVoice) {
-        
-                welcomeVoice.pause();
-                welcomeVoice.currentTime = 0;
-        
-            }
-        
-            // При выключенной озвучке даём время прочитать текущую реплику.
-            if (!isGamePaused && !document.getElementById("visualNovel").classList.contains("hidden")) {
-                playNovelBeatVoice(currentScene);
-            } else {
-                stopVoice();
-            }
-        } else if (!isGamePaused) {
-            if (!document.getElementById("visualNovel").classList.contains("hidden")) {
-                playNovelBeatVoice(currentScene);
-            } else if (!waitingScreen.classList.contains("hidden")) {
-                playHouseMotto();
-            } else if (!joinScreen.classList.contains("hidden") && welcomeVoice) {
-                welcomeVoice.play().catch(error => console.warn("Не удалось запустить озвучку:", error));
-            }
-        }
-
+function applyVoiceSetting() {
+    if (!voiceEnabled) {
+        welcomeVoice?.pause();
+        if (welcomeVoice) welcomeVoice.currentTime = 0;
+        stopVoice();
     }
-);
+    if (isGamePaused) return;
+    if (!document.getElementById("visualNovel").classList.contains("hidden")) {
+        playNovelBeatVoice(currentScene);
+    } else if (voiceEnabled && !waitingScreen.classList.contains("hidden")) {
+        playHouseMotto();
+    } else if (voiceEnabled && !joinScreen.classList.contains("hidden") && welcomeVoice) {
+        welcomeVoice.play().catch(error => console.warn("Не удалось запустить озвучку:", error));
+    }
+}
 
 // ==================================================
 // SCENE TIMER
@@ -1407,6 +1438,8 @@ function startSceneTimer(endsAt, serverNow = null) {
             );
 
         renderSceneTimerRemaining(remaining);
+        if (!isGamePaused) bugwartsFx.tick(remaining, musicContext);
+        syncNovelTimeline();
 
         if (remaining <= 0) {
 
@@ -1438,7 +1471,7 @@ function pauseSceneTimer() {
     sceneTimerRemainingMs =
         Math.max(
             0,
-            sceneTimerEndsAt - Date.now()
+            sceneTimerEndsAt - (Date.now() + serverTimeOffset)
         );
 
     // Останавливаем интервал.
@@ -1465,10 +1498,6 @@ function renderSceneTimerRemaining(milliseconds) {
         return;
     }
 
-    if (novelEndCountdownAt !== null) {
-        milliseconds = Math.min(milliseconds, novelEndCountdownAt - performance.now());
-    }
-
     const seconds =
         Math.max(
             0,
@@ -1486,6 +1515,7 @@ function renderSceneTimerRemaining(milliseconds) {
 }
 
 function stopSceneTimer() {
+    bugwartsFx.countdown(false);
 
     if (sceneTimerInterval) {
 
@@ -1602,6 +1632,9 @@ function joinGame() {
 
     joinButton.textContent =
         "Подключение...";
+
+    // Enter submits without the document click that normally unlocks audio.
+    if (window.AudioContext && !musicContext) enableMusicOnGesture();
 
     socket.emit(
         "player:join_game",
@@ -1749,7 +1782,7 @@ socket.on(
         showAssignedGroup(house, team, gameType);
         waitingScreen.classList.remove("hidden");
         setBackgroundMusic(gameType === "classic" ? null : "welcome");
-        playHouseMotto();
+        announceHouse();
 
     }
 );
@@ -1761,7 +1794,7 @@ socket.on(
 socket.on("player:house_changed", ({ house }) => {
     if (waitingScreen.classList.contains("hidden")) return;
     showAssignedGroup(house, null, "harry-potter");
-    playHouseMotto();
+    announceHouse();
 });
 
 // ==================================================
@@ -1776,6 +1809,7 @@ socket.on(
         house,
         gameType = "harry-potter",
         snitchAnswer,
+        garlandAnswer,
         potionAnswer,
         negativePotionAnswer,
         answerReveal,
@@ -1838,6 +1872,9 @@ socket.on(
         // 4️⃣ Восстанавливаем таймер сцены
         // -------------------------------------------------
 
+        bugwartsFx.clear();
+        bugwartsFx.countdown(!answerReveal && Object.hasOwn(MUSIC_BY_SCENE, scene?.id)
+            && treeRole?.solvedHouses?.length !== 4);
         if (
             status === "playing" &&
             timer &&
@@ -1943,9 +1980,9 @@ socket.on(
          * 6️⃣ Сохраняем сцену в глобальную переменную
          * ------------------------------------------------- */
         currentScene = scene;
+        garlandSelectedAnswer = garlandAnswer ?? null;
         updateScenePresentation(scene);
-        clearAnswerReveal();
-        if (answerReveal) queueMicrotask(() => showAnswerReveal(answerReveal, timer));
+        if (answerReveal) queueMicrotask(() => showAnswerReveal(answerReveal));
         if (scene.novelVoting) {
             renderNovelVoting(scene, snitchAnswer);
             return;
@@ -2541,7 +2578,7 @@ function stopSnitchFlight() {
     if (flightAnimationFrame !== null) cancelAnimationFrame(flightAnimationFrame);
     flightAnimationFrame = null;
     snitchClickPositions.length = 0;
-    document.querySelectorAll(".snitch-score-popup").forEach(node => node.remove());
+    document.querySelectorAll(".snitch-score-popup, .snitch-trail").forEach(node => node.remove());
     document.getElementById("snitchFlight")?.classList.add("hidden");
 }
 let vnBeatIndex = 0;
@@ -2550,12 +2587,12 @@ let novelTextFrame = null;
 let vnSceneId = null;
 const VN_ASSETS = {
     characters: {
-        "Альберт Деплоймор": "Albert_Deploymore_tech_new_year.png",
-        "Минерва Баггонагалл": "Minerva_Baggonagall_tech_new_year.png",
+        "Альберт Деплоймор": "Albert_Deploymore_tech_new_year_just_talking-v2.png",
+        "Минерва Баггонагалл": "minerva-baggonagall-strict.png",
         "Северин Снейпшот": "Severin_Snapeshot_tech_new_year.png",
         "Гаррет Поттерн": "Garrett_Pattern_tech_new_year.png",
         "Рональд Рандомли": "Ronald_Randomly_tech_new_year.png",
-        "Гермина Грейдтест": "Hermina_Gradetest_tech_new_year.png",
+        "Гермина Грейдтест": "hermina-gradetest-friendly.png",
         "Драко Малфич": "Draco_Malfeature_tech_new_year.png",
         "Шляпа Сортировочная 2.0": "Sorting_Hat_tech_new_year.png"
     },
@@ -2583,15 +2620,15 @@ const VN_ASSETS = {
 // Alternate portraits are chosen per dialogue beat; neutral art remains the fallback.
 const VN_EXPRESSIONS = {
     "Альберт Деплоймор": {
-        talking: "Albert_Deploymore_tech_new_year_just_talking.png",
-        event: "Albert_Deploymore_tech_new_year_event_talking.png",
-        guilty: "Albert_Deploymore_tech_new_year_guilty_smile.png",
-        panic: "Albert_Deploymore_tech_new_year_panic.png"
+        talking: "Albert_Deploymore_tech_new_year_just_talking-v2.png",
+        event: "Albert_Deploymore_tech_new_year_just_talking-v2.png",
+        guilty: "Albert_Deploymore_tech_new_year_guilty_smile-v2.png",
+        panic: "Albert_Deploymore_tech_new_year_panic-v2.png"
     },
     "Минерва Баггонагалл": {
-        indignation: "Minerva_Baggonagall_tech_new_year_indignation.png",
-        strict: "Minerva_Baggonagall_tech_new_year_strict.png",
-        approval: "Minerva_Baggonagall_tech_new_year_strict_approval.png"
+        indignation: "minerva-baggonagall-indignant.png",
+        strict: "minerva-baggonagall-strict.png",
+        approval: "minerva-baggonagall-warm-smile.png"
     },
     "Северин Снейпшот": {
         pride: "Severin_Snapeshot_tech_new_year_Hidden_pride.png",
@@ -2629,58 +2666,53 @@ const VN_BG_BASE = "/assets/";
 function playSceneSound(src) {
     if (!src) return;
     const sound = new Audio(src);
+    bugwartsFx.track(sound, "effects");
     sound.play().catch(error => console.warn("Не удалось воспроизвести звук сцены:", error));
 }
+function novelElapsedMs(scene) {
+    const remaining = isGamePaused ? sceneTimerRemainingMs
+        : sceneTimerEndsAt === null ? null : sceneTimerEndsAt - Date.now() - serverTimeOffset;
+    return remaining === null ? 0 : Math.max(0, scene.duration * 1000 - remaining);
+}
+
+function scheduledNovelBeat(scene) {
+    const elapsed = novelElapsedMs(scene);
+    return Math.max(0, scene.beatStartsMs.findLastIndex(start => start <= elapsed));
+}
+
+function syncNovelTimeline() {
+    const scene = currentScene;
+    if (isGamePaused || !scene?.beatStartsMs || vnSceneId !== scene.id ||
+        document.getElementById("visualNovel").classList.contains("hidden")) return;
+    const index = scheduledNovelBeat(scene);
+    if (index === vnBeatIndex) return;
+    vnBeatIndex = index;
+    renderVisualNovel(scene, true);
+}
+
 function playNovelBeatVoice(scene) {
-    const index = vnBeatIndex;
-    const beats = scene?.screen?.beats;
-    const beat = beats?.[index];
-    const isLast = index === beats?.length - 1;
-    // The voting view carries over the final line from the preceding dialogue.
-    if (!beat || (scene.novelVoting && isLast)) {
+    const beat = scene.screen.beats[vnBeatIndex];
+    if (!beat || (scene.novelVoting && vnBeatIndex === scene.screen.beats.length - 1)) {
         stopVoice();
         return;
     }
-    const isTimedCue = beat.speaker === "Событие" || beat.speaker === "Система";
-    // Events and system cards run on a reading timer, independently of voice playback.
-    const audio = playVoice(isTimedCue ? null : beat.voice);
-    const isCurrent = () => currentVoice === (audio ?? null) && currentScene === scene &&
-        vnBeatIndex === index && !isGamePaused;
-    const schedule = (delay) => {
-        if (!isCurrent()) return;
-        clearTimeout(novelAdvanceTimer);
-
-        const advance = () => {
-            if (!isCurrent()) return;
-            if (!isLast) {
-                advanceNovelBeat();
-                return;
-            }
-            if (scene.type !== "visual_novel" || !sceneTimerEndsAt) return;
-            const remaining = sceneTimerEndsAt - Date.now() - serverTimeOffset;
-            const wait = Math.max(0, Math.min(NOVEL_END_DELAY_MS, remaining));
-            novelEndCountdownAt = performance.now() + wait;
-            renderSceneTimerRemaining(wait);
-            novelAdvanceTimer = setTimeout(() => {
-                if (!isCurrent() || !sceneTimerEndsAt) return;
-                socket.emit("novel:finished", { sceneId: scene.id, endsAt: sceneTimerEndsAt });
-            }, wait);
-        };
-        if (delay === 0) advance();
-        else novelAdvanceTimer = setTimeout(advance, delay);
+    // Capture lateness before requesting audio. Loading metadata must not skip the opening.
+    const offset = scene.beatStartsMs
+        ? (novelElapsedMs(scene) - scene.beatStartsMs[vnBeatIndex]) / 1000 : 0;
+    const audio = playVoice(beat.voice);
+    // Normal timer ticks and network jitter should still play the entire recording.
+    if (!audio || offset < 0.75) return;
+    const syncAudio = () => {
+        if (currentVoice !== audio || !Number.isFinite(audio.duration)) return;
+        if (offset >= audio.duration) stopVoice();
+        else audio.currentTime = offset;
     };
-    const readingMs = Math.max(3000, Math.ceil(beat.text.length * 1000 / 16) + 500);
-    if (!audio) {
-        schedule(readingMs);
-        return;
-    }
-    audio.addEventListener("ended", () => schedule(isLast ? 0 : 1000), { once: true });
-    audio.addEventListener("error", () => schedule(readingMs), { once: true });
+    if (audio.readyState >= 1) syncAudio();
+    else audio.addEventListener("loadedmetadata", syncAudio, { once: true });
 }
 
 function advanceNovelBeat() {
-    if (isGamePaused || (currentScene?.type !== "visual_novel" && !currentScene?.novelVoting)) return;
-    if (vnBeatIndex >= currentScene.screen.beats.length - 1) return;
+    if (isGamePaused || !currentScene?.novelVoting || vnBeatIndex >= currentScene.screen.beats.length - 1) return;
     vnBeatIndex++;
     renderVisualNovel(currentScene, true);
 }
@@ -2713,7 +2745,10 @@ function revealNovelText(text, animate) {
 
 function renderVisualNovel(scene, preserve = false, finished = false) {
     const screen = scene.screen;
-    if (!preserve || vnSceneId !== scene.id) vnBeatIndex = scene.novelVoting ? Math.max(0,screen.beats.length-1) : 0;
+    if (!preserve || vnSceneId !== scene.id) {
+        vnBeatIndex = scene.novelVoting ? screen.beats.length - 1
+            : scene.beatStartsMs ? scheduledNovelBeat(scene) : 0;
+    }
     if (finished) vnBeatIndex = screen.beats.length - 1;
     vnSceneId = scene.id;
     const awards = document.getElementById("vnAwards");
@@ -2722,7 +2757,8 @@ function renderVisualNovel(scene, preserve = false, finished = false) {
     awards.classList.toggle("hidden", !showAwards);
     if (showAwards && !awards.hasChildNodes()) {
         const { results, houseScores } = scene.tournamentResults;
-        renderHouseResults(results, houseScores, awards, true);
+        const winners = renderHouseResults(results, houseScores, awards, true);
+        if (!finished && preserve && winners.length) bugwartsFx.fireworks(winners);
     }
     stopSnitchFlight();
     for (const id of ["snitchMystery","garlandFire","cloakSearch","potionRecipe","potionNegativeTest","treeSpell"])
@@ -2742,6 +2778,8 @@ function renderVisualNovel(scene, preserve = false, finished = false) {
     characters.replaceChildren();
     const beat = screen.beats[vnBeatIndex];
     const active = beat?.speaker || "";
+    visualNovel.classList.toggle("vn-story", !scene.novelVoting && !showAwards);
+    visualNovel.dataset.speakerSide = ["Альберт Деплоймор", "Северин Снейпшот", "Рональд Рандомли", "Драко Малфич"].includes(active) ? "right" : "left";
     // The dialogue panel shows only the current speaker; narration has no portrait.
     const filename = beat?.portrait || novelPortrait(active, beat?.sourceScreen ?? screen.number, beat?.sourceIndex ?? vnBeatIndex, true);
     if (filename) {
@@ -2761,69 +2799,61 @@ function renderVisualNovel(scene, preserve = false, finished = false) {
     }
     if (!isGamePaused && !finished) {
         playNovelBeatVoice(scene);
-        if (beat !== lastRenderedNovelBeat) playSceneSound(beat?.sound);
+        const beatElapsed = scene.beatStartsMs ? novelElapsedMs(scene) - scene.beatStartsMs[vnBeatIndex] : 0;
+        if (beat !== lastRenderedNovelBeat && beatElapsed < 800) playSceneSound(beat?.sound);
     }
     lastRenderedNovelBeat = beat;
     document.getElementById("vnProgress").textContent = (vnBeatIndex + 1) + " / " + screen.beats.length;
     const nextLabel = scene.storyScene?.continues ? "Ожидаем продолжения…" : "Ожидаем следующую сцену…";
     document.getElementById("vnNext").textContent = finished ? "Игра завершена" : vnBeatIndex < screen.beats.length - 1 ? "Далее ▸" : nextLabel;
-    document.getElementById("vnNext").disabled = vnBeatIndex >= screen.beats.length - 1;
-    document.getElementById("vnPrev").disabled = finished || vnBeatIndex === 0;
+    const previous = document.getElementById("vnPrev");
+    const next = document.getElementById("vnNext");
+    previous.classList.toggle("hidden", !scene.novelVoting);
+    next.classList.toggle("hidden", !scene.novelVoting);
+    next.disabled = vnBeatIndex >= screen.beats.length - 1;
+    previous.disabled = finished || vnBeatIndex === 0;
     document.getElementById("vnVote").classList.toggle("hidden", !scene.novelVoting);
 }
 document.getElementById("vnPrev")?.addEventListener("click", () => {
-    if (currentScene?.type !== "visual_novel" && !currentScene?.novelVoting) return;
+    if (!currentScene?.novelVoting || isGamePaused) return;
     if (vnBeatIndex > 0) { vnBeatIndex--; renderVisualNovel(currentScene,true); }
 });
 document.getElementById("vnNext")?.addEventListener("click", advanceNovelBeat);
 const ANSWER_REVEAL_GROUPS = {
     "snitch-theft": "vnVoteOptions",
     "garland-fire": "garlandOptions",
-    "invisibility-cloak": "cloakZones",
     "potion-recipe": "potionIngredients",
     "potion-negative-test": "potionNegativeOptions"
 };
 
-function clearAnswerReveal() {
-    document.getElementById("answerRevealLabel")?.remove();
-}
-
-function showAnswerReveal(reveal, timer) {
+function showAnswerReveal(reveal) {
     if (currentScene?.id !== reveal.sceneId) return;
-    clearAnswerReveal();
-    const group = document.getElementById(ANSWER_REVEAL_GROUPS[reveal.sceneId]);
     if (reveal.sceneId === "invisibility-cloak") {
-        cloakInspectedZone = null;
-        updateCloakInspection();
+        showCloakResult(reveal.correctIds[0]);
+        return;
     }
+    const group = document.getElementById(ANSWER_REVEAL_GROUPS[reveal.sceneId]);
     if (reveal.sceneId === "potion-recipe") {
         if (!group.childElementCount) renderPotionRecipe(currentScene, { endsAt: Date.now() });
         clearInterval(potionPhaseInterval);
         potionPhaseInterval = null;
     }
     const correctIds = new Set(reveal.correctIds.map(String));
-    let correctZone;
     for (const button of group.querySelectorAll("button")) {
         const correct = correctIds.has(button.dataset.revealAnswer);
+        const selected = button.classList.contains("selected");
         button.disabled = true;
         button.classList.remove("selected");
         button.classList.toggle("answer-reveal-target", correct);
-        if (correct && reveal.sceneId === "invisibility-cloak") correctZone = button;
+        button.classList.toggle("answer-reveal-wrong", selected && !correct);
     }
-    const label = document.createElement("span");
-    label.id = "answerRevealLabel";
-    label.className = "answer-reveal-label";
-    label.setAttribute("role", "status");
-    label.textContent = "Правильный ответ!";
-    const remaining = timer?.endsAt ? timer.endsAt - (timer.serverNow ?? Date.now()) : timer?.remainingMs;
-    label.style.setProperty("--answer-reveal-duration", Math.max(100, remaining ?? 3000) + "ms");
-    (correctZone ?? group).appendChild(label);
 }
 
 socket.on("minigame:answer_reveal", ({ reveal, timer }) => {
     if (currentScene?.id !== reveal.sceneId) return;
+    bugwartsFx.countdown(false);
     if (timer?.endsAt) startSceneTimer(timer.endsAt, timer.serverNow);
-    showAnswerReveal(reveal, timer);
+    showAnswerReveal(reveal);
 });
 
 function renderNovelVoting(scene, answer = null) {
@@ -2857,6 +2887,27 @@ function renderNovelVoting(scene, answer = null) {
         : "";
 }
 let treeCurrentRole = null;
+const treeKeys = document.getElementById("treeKeys");
+function renderTreeKeys(role) {
+    if (!treeKeys.childElementCount) {
+        for (const [house, file] of Object.entries(HOUSE_CRESTS)) {
+            const key = document.createElement("div");
+            key.dataset.house = house;
+            const crest = new Image();
+            crest.src = "/assets/backgrounds/NewYearBG/Faculty/" + file;
+            crest.alt = HOUSE_NAMES[house];
+            key.append(crest);
+            treeKeys.append(key);
+        }
+    }
+    for (const key of treeKeys.children) {
+        const house = key.dataset.house;
+        const lit = role?.solvedHouses?.includes(house) || (role?.house === house && role.solved);
+        key.classList.toggle("lit", Boolean(lit));
+        key.title = HOUSE_NAMES[house] + (lit ? " — ключ восстановлен" : " — ждём заклинание");
+        key.firstElementChild.alt = key.title;
+    }
+}
 function assignedTreeWords(role) {
     return role?.words ?? (role?.word ? [role.word] : []);
 }
@@ -2871,6 +2922,7 @@ function renderTreeSpell(role) {
     document.getElementById("treeSpell")?.classList.remove("hidden");
     if (role) treeCurrentRole = role;
     const current = treeCurrentRole;
+    renderTreeKeys(current);
     const assignments = assignedTreeWords(current);
     const card = document.getElementById("treeWordCard");
     card.replaceChildren();
@@ -2902,6 +2954,7 @@ function playNextTreeAnnouncement() {
     if (!source) return;
 
     const audio = new Audio(source);
+    bugwartsFx.track(audio, "voice");
     treeAnnouncementAudio = audio;
     const next = () => {
         if (treeAnnouncementAudio !== audio) return;
@@ -2915,6 +2968,12 @@ function playNextTreeAnnouncement() {
 
 socket.on("tree:house_solved", ({ house, announcement }) => {
     if (currentScene?.type !== "tree_spell") return;
+    if (treeCurrentRole) {
+        const solved = treeCurrentRole.solvedHouses ??= [];
+        if (!solved.includes(house)) solved.push(house);
+        if (solved.length === 4) bugwartsFx.countdown(false);
+        renderTreeKeys(treeCurrentRole);
+    }
     if (treeCurrentRole?.house === house) {
         treeCurrentRole.solved = true;
         renderTreeSpell();
@@ -3072,21 +3131,109 @@ const CLOAK_ZONES = [
 ];
 let cloakSelectedZone = null;
 let cloakInspectedZone = null;
+const cloakZoom = document.getElementById("cloakZoom");
+const cloakImage = document.getElementById("cloakRoomImage");
+const cloakScale = 2.5;
+let cloakDrag = null;
+let cloakOffset = null;
+
+function panCloak(x, y) {
+    // Keep offsets relative to the frame when the phone rotates.
+    const clamp = value => Math.max(1 - cloakScale, Math.min(0, value));
+    cloakOffset = { x: clamp(x), y: clamp(y) };
+    cloakImage.style.transform = `translate(${cloakOffset.x * 100}%, ${cloakOffset.y * 100}%) scale(${cloakScale})`;
+}
+
+function setCloakZoom(enabled, x = 0.5, y = 0.5) {
+    cloakDrag = null;
+    cloakZoom.classList.toggle("zoomed", enabled);
+    cloakZoom.querySelector("span").textContent = enabled ? "− Отдалить" : "+ Приблизить";
+    if (cloakZoom.disabled) cloakZoom.removeAttribute("aria-label");
+    else cloakZoom.setAttribute("aria-label", cloakImage.alt + (enabled ? " — отдалить" : " — приблизить"));
+    if (enabled) {
+        panCloak(0.5 - x * cloakScale, 0.5 - y * cloakScale);
+    } else {
+        cloakOffset = null;
+        cloakImage.style.transform = "";
+    }
+}
+
+cloakZoom.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0 || isGamePaused) return;
+    cloakDrag = null;
+    if (!cloakOffset) return;
+    cloakZoom.setPointerCapture(event.pointerId);
+    cloakDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: cloakOffset };
+});
+
+cloakZoom.addEventListener("pointermove", event => {
+    if (cloakDrag?.id !== event.pointerId || isGamePaused) return;
+    const dx = event.clientX - cloakDrag.x;
+    const dy = event.clientY - cloakDrag.y;
+    if (!cloakDrag.moved && Math.hypot(dx, dy) < 6) return;
+    cloakDrag.moved = true;
+    panCloak(cloakDrag.origin.x + dx / cloakZoom.clientWidth, cloakDrag.origin.y + dy / cloakZoom.clientHeight);
+});
+
+cloakZoom.addEventListener("lostpointercapture", event => {
+    if (cloakDrag?.id === event.pointerId) cloakDrag.id = null;
+});
+
+cloakZoom.addEventListener("click", event => {
+    if (isGamePaused || cloakInspectedZone === null || (event.detail && cloakDrag?.moved)) return;
+    if (cloakOffset) return setCloakZoom(false);
+    if (!event.detail || event.target !== cloakZoom) return setCloakZoom(true);
+    const rect = cloakZoom.getBoundingClientRect();
+    setCloakZoom(true, (event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+});
+
+cloakZoom.addEventListener("keydown", event => {
+    if (!cloakOffset || isGamePaused) return;
+    if (event.key === "Escape") return setCloakZoom(false);
+    const step = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    panCloak(cloakOffset.x + step[0] / 5, cloakOffset.y + step[1] / 5);
+});
 
 function updateCloakInspection() {
     const detail = CLOAK_ZONES[cloakInspectedZone];
-    const image = document.getElementById("cloakRoomImage");
-    image.src = CLOAK_ROOM_ASSETS + (detail?.file ?? "room") + ".jpg";
-    image.alt = detail?.name ?? "Выручай-комната";
+    cloakImage.src = CLOAK_ROOM_ASSETS + (detail?.file ?? "room") + ".jpg";
+    cloakImage.alt = detail?.name ?? "Выручай-комната";
+    cloakZoom.disabled = !detail;
+    setCloakZoom(false);
+    document.getElementById("cloakQuestion").textContent = detail
+        ? "Нажми на деталь, чтобы приблизить. Перетаскивай изображение для осмотра."
+        : currentScene.question;
     document.getElementById("cloakZones").classList.toggle("hidden", Boolean(detail));
     document.getElementById("cloakActions").classList.toggle("hidden", !detail);
+    showCloakSelection();
+}
+
+function showCloakResult(zone) {
+    const detail = CLOAK_ZONES[zone];
+    if (!detail) return;
+    cloakInspectedZone = null;
+    cloakZoom.disabled = true;
+    setCloakZoom(false);
+    cloakImage.src = CLOAK_ROOM_ASSETS + detail.file + ".jpg";
+    cloakImage.alt = detail.file === "mirror"
+        ? "В зеркале виден край мантии за книгами слева на столе."
+        : detail.name;
+    const section = document.getElementById("cloakSearch");
+    section.classList.add("cloak-result");
+    section.classList.toggle("cloak-result-mirror", detail.file === "mirror");
+    document.getElementById("cloakZones").classList.add("hidden");
+    document.getElementById("cloakActions").classList.add("hidden");
+    section.querySelector(".cloak-card").scrollTop = 0;
 }
 
 function showCloakSelection() {
     const choice = CLOAK_ZONES[cloakSelectedZone];
     document.getElementById("cloakFeedback").textContent = choice
         ? "Ответ сохранён: " + choice.name + ". Можно изменить до окончания таймера."
-        : "Нажми на участок комнаты, чтобы осмотреть его.";
+        : cloakInspectedZone === null ? "Нажми на участок комнаты, чтобы осмотреть его."
+        : "Осматриваешь участок «" + CLOAK_ZONES[cloakInspectedZone].name + "».";
     document.querySelectorAll("#cloakZones button").forEach((button, index) => {
         button.classList.toggle("selected", index === cloakSelectedZone);
     });
@@ -3100,9 +3247,13 @@ function renderCloakSearch(scene) {
     dialoguePanel?.classList.add("hidden");
     bugSearch?.classList.add("hidden");
     charactersLayer?.replaceChildren();
-    document.getElementById("cloakSearch").classList.remove("hidden");
+    document.getElementById("cloakSearch").classList.remove("hidden", "cloak-result", "cloak-result-mirror");
+    // Warm the cache for every detail without revealing which one is correct.
+    for (const { file } of CLOAK_ZONES) {
+        const preview = new Image();
+        preview.src = CLOAK_ROOM_ASSETS + file + ".jpg";
+    }
     document.getElementById("cloakTitle").textContent = scene.title;
-    document.getElementById("cloakQuestion").textContent = scene.question;
     const zones = document.getElementById("cloakZones");
     zones.replaceChildren();
     CLOAK_ZONES.forEach(({ name }, index) => {
@@ -3115,13 +3266,12 @@ function renderCloakSearch(scene) {
             if (isGamePaused || currentScene?.type !== "cloak_search") return;
             cloakInspectedZone = index;
             updateCloakInspection();
-            document.getElementById("cloakBack").focus();
+            cloakZoom.focus({ preventScroll: true });
         });
         zones.appendChild(button);
     });
     cloakInspectedZone = null;
     updateCloakInspection();
-    showCloakSelection();
 }
 
 document.getElementById("cloakBack").addEventListener("click", () => {
@@ -3184,6 +3334,27 @@ socket.on("garland:answer_result", ({ answerId }) => {
     if (currentScene?.type === "garland_fire") garlandSelectedAnswer = answerId;
 });
 
+function drawSnitchTrail(layer, from, x, y) {
+    const dx = x - from.x, dy = y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 2) return;
+    const streak = document.createElement("i");
+    streak.style.cssText = `left:${from.x}px;top:${from.y}px;width:${length + 1}px;transform:rotate(${Math.atan2(dy, dx)}rad)`;
+    layer.append(streak);
+    streak.animate([{ opacity: .9 }, { opacity: 0 }], 230).onfinish = () => streak.remove();
+    const count = Math.min(7, Math.ceil(length / 32));
+    for (let i = 0; i < count; i++) {
+        const spark = document.createElement("b");
+        const t = (i + Math.random()) / count;
+        spark.style.cssText = `left:${from.x + dx * t}px;top:${from.y + dy * t}px`;
+        layer.append(spark);
+        spark.animate([
+            { transform: "scale(1)", opacity: 1 },
+            { transform: `translate(${Math.random() * 36 - 18}px, ${Math.random() * 50 - 14}px) scale(0)`, opacity: 0 }
+        ], 300 + Math.random() * 240).onfinish = () => spark.remove();
+    }
+}
+
 function renderSnitchFlight(scene, timer) {
     stopSnitchFlight();
     document.getElementById("snitchMystery")?.classList.add("hidden");
@@ -3191,8 +3362,14 @@ function renderSnitchFlight(scene, timer) {
     bugSearch?.classList.add("hidden");
     charactersLayer?.replaceChildren();
     document.getElementById("snitchFlight").classList.remove("hidden");
+    document.getElementById("snitchFlightHint").textContent = "Поймай снитч, когда он станет зелёным: +" + scene.greenPoints + " очков. Красный: −" + Math.abs(scene.redPoints) + " очков.";
 
     const arena = document.getElementById("snitchFlightArena");
+    const trail = document.createElement("div");
+    trail.className = "snitch-trail";
+    trail.setAttribute("aria-hidden", "true");
+    arena.prepend(trail);
+    let previous = null;
     const snitch = document.getElementById("flyingSnitch");
     const img = document.getElementById("flyingSnitchImage");
     const red = "/assets/items/NewYearItems/Snitch_red.png";
@@ -3227,7 +3404,7 @@ function renderSnitchFlight(scene, timer) {
         // Keep the Snitch still during green windows so players can click accurately.
         const maxX = Math.max(0, arena.clientWidth - snitch.offsetWidth);
         const maxY = Math.max(0, arena.clientHeight - snitch.offsetHeight);
-        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const reducedMotion = reducedEffects.matches;
         const hopDuration = 0.52;
         const greenStart = scene.greenWindows.find(t => elapsed >= t && elapsed < t + scene.greenDurationMs / 1000);
         const motionTime = greenStart === undefined ? elapsed : greenStart;
@@ -3246,6 +3423,12 @@ function renderSnitchFlight(scene, timer) {
         const ease = t * t * (3 - 2 * t);
         const x = reducedMotion ? maxX / 2 : maxX * (fromX + (toX - fromX) * ease);
         const y = reducedMotion ? maxY / 2 : maxY * (fromY + (toY - fromY) * ease);
+        const cx = x + snitch.offsetWidth / 2, cy = y + snitch.offsetHeight / 2;
+        const now = performance.now();
+        if (!reducedMotion && !isGamePaused && !active && previous && now - previous.at < 100) {
+            drawSnitchTrail(trail, previous, cx, cy);
+        }
+        previous = isGamePaused || active ? null : { x: cx, y: cy, at: now };
         snitch.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         if (remaining > 0) flightAnimationFrame = requestAnimationFrame(update);
     };
@@ -3278,7 +3461,8 @@ function showSnitchLine(scene) {
     const next = document.getElementById("snitchNext");
     const progress = document.getElementById("snitchProgress");
     speaker.textContent = line.name;
-    portrait.src = line.image;
+    const portraitFile = VN_ASSETS.characters[line.name];
+    portrait.src = portraitFile ? VN_CHAR_BASE + portraitFile : line.image;
     portrait.alt = line.name;
     portrait.onerror = () => { portrait.style.visibility = "hidden"; };
     portrait.style.visibility = "visible";
@@ -3397,9 +3581,13 @@ socket.on(
             bugSearch.classList.add("hidden");
         }
 
-        clearAnswerReveal();
         const enteredScene = currentScene?.id !== scene.id;
+        const newChapter = scene.storyScene && currentScene?.storyScene?.number !== scene.storyScene.number;
+        bugwartsFx.clear();
+        bugwartsFx.countdown(Object.hasOwn(MUSIC_BY_SCENE, scene.id));
+        if (newChapter) bugwartsFx.transition(scene.id === "novel-17-restored");
         currentScene = scene;
+        garlandSelectedAnswer = null;
         updateScenePresentation(scene);
         stopVoice();
         if (enteredScene) playSceneSound(scene.screen?.entrySound);
@@ -3852,9 +4040,6 @@ socket.on(
 
         hideGamePause();
 
-        if (currentScene?.type === "visual_novel" || currentScene?.novelVoting) {
-            playNovelBeatVoice(currentScene);
-        }
         restoreGameControlsAfterResume();
 
         if (
@@ -3893,6 +4078,9 @@ socket.on(
 
         }
 
+        if (currentScene?.type === "visual_novel" || currentScene?.novelVoting) {
+            playNovelBeatVoice(currentScene);
+        }
     }
 );
 
@@ -4125,7 +4313,7 @@ function renderHouseResults(results, houseScores, container = resultsList, colla
     const houses = Object.keys(HOUSE_NAMES).map(id => ({
         id,
         score: houseScores[id] ?? 0,
-        players: results.filter(player => player.house === id).sort((a, b) => b.score - a.score)
+        players: results.filter(player => player.house === id)
     })).sort((a, b) => b.score - a.score);
     const contenders = houses.filter(house => house.players.length || house.score !== 0);
     const winners = contenders.filter(house => house.score === contenders[0]?.score);
@@ -4219,11 +4407,13 @@ function renderHouseResults(results, houseScores, container = resultsList, colla
     }
     container.appendChild(grid);
     if (collapsible) container.appendChild(details);
+    return winners.map(house => house.id);
 }
 
 socket.on(
     "game:finished",
     ({ results, houseScores, correctSuspectId }) => {
+        bugwartsFx.clear();
         stopVoice();
         setBackgroundMusic(houseScores ? "triumph" : null);
         document.getElementById("miniGameSceneNumber").classList.add("hidden");

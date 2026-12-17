@@ -12,12 +12,14 @@ const introScene =
     require("./game/scenes/intro");
 const snitchScene = require("./game/scenes/snitch-theft");
 const snitchFlight = require("./game/scenes/snitch-flight");
+const { beginRound, recordAnswer, rankPlayers } = require("./game/services/tournament-ranking");
 const garlandFire = require("./game/scenes/garland-fire");
 const invisibilityCloak = require("./game/scenes/invisibility-cloak");
 const potionRecipe = require("./game/scenes/potion-recipe");
 const potionNegativeTest = require("./game/scenes/potion-negative-test");
 const treeSpell = require("./game/scenes/tree-spell");
 const novelScript = require("./game/scenes/novel-script");
+const novelAudioDurations = require("./game/scenes/novel-audio-durations.json");
 // Screen 3 changes scene at the system failure. Other splits surround minigames.
 const NOVEL_SPLITS = {3:7,7:2,9:4,11:3,13:1,15:1,17:5};
 const FINALE_HOUSE_CRESTS = 9;
@@ -35,33 +37,11 @@ const omittedFinaleBeats = new Set([
     finaleBeats[FINALE_TREE_LIGHTS]
 ]);
 
-// Seconds per novel phase, based on MP3 durations, reading time and playback pauses.
-const NOVEL_DURATIONS = {
-    1: [46],
-    2: [79],
-    3: [63, 50],
-    4: [77],
-    5: [85],
-    6: [39],
-    7: [25, 53],
-    8: [29],
-    9: [30, 58],
-    10: [52],
-    11: [27, 36],
-    12: [50],
-    13: [25, 31],
-    14: [25],
-    15: [25, 25],
-    16: [201],
-    17: [37, 65, 56],
-    18: [60]
-};
 function dialoguePart(number, part = 0) {
     const screen = novelScript[number - 1];
     const bounds = [0, NOVEL_SPLITS[number], number === 17 ? FINALE_TREE_LIGHTS : undefined, screen.beats.length].filter(Number.isInteger);
     return {
         screen,
-        duration: NOVEL_DURATIONS[number][part],
         beats: screen.beats.slice(bounds[part], bounds[part + 1])
             .map((beat, index) => omittedFinaleBeats.has(beat) ? null : { ...beat, sourceScreen: number, sourceIndex: index })
             .filter(Boolean)
@@ -70,12 +50,23 @@ function dialoguePart(number, part = 0) {
 
 function dialogue(id, parts, details = {}) {
     const first = parts[0].screen;
+    const beats = parts.flatMap(part => part.beats);
+    let elapsed = 0;
+    const beatStartsMs = beats.map((beat, index) => {
+        const start = elapsed;
+        const reading = Math.max(2200, Math.ceil(beat.text.length * 1000 / 20) + 350);
+        const voice = novelAudioDurations[beat.voice] ?? 0;
+        const sound = novelAudioDurations[beat.sound] ?? 0;
+        elapsed += Math.max(reading, voice, sound) + (index === beats.length - 1 ? 3000 : voice ? 1000 : 0);
+        return start;
+    });
     return {
         id,
         type: "visual_novel",
         title: details.title || first.title,
-        duration: parts.reduce((total, part) => total + part.duration, 0),
-        screen: { ...first, ...details, beats: parts.flatMap(part => part.beats) }
+        duration: elapsed / 1000,
+        beatStartsMs,
+        screen: { ...first, ...details, beats }
     };
 }
 
@@ -216,14 +207,13 @@ function treeRole(game, player) {
     return {
         house: player.house,
         words: team?.assignments.get(player.id) ?? [],
+        solvedHouses: Object.keys(game.treeTeams).filter(id => game.treeTeams[id].solved),
         wordCount: team?.phrase.split(" ").length ?? 0,
         solved: team?.solved ?? false
     };
 }
 function getTournamentResults(game) {
-    const results = [...game.players.values()]
-        .map(({ nickname, house, score }) => ({ nickname, house, score }))
-        .sort((a, b) => b.score - a.score);
+    const results = rankPlayers(game.players.values());
     return { results, houseScores: getHouseScores(game) };
 }
 
@@ -749,6 +739,7 @@ function sendPlayerState(socket, game, player) {
         house: player.house,
         gameType: game.gameType || "harry-potter",
         snitchAnswer: player.snitchAnswer || null,
+        garlandAnswer: player.garlandAnswer || null,
         score: player.score,
     
         status: game.status,
@@ -990,6 +981,9 @@ function awardVotingPoints(game, scene, winner) {
  * 3. если ничего нет — игра завершена
  */
 function startStoryPhase(game, scene) {
+    if (Object.hasOwn(REVEALED_ANSWER_IDS, scene.id) || scene.id === "snitch-flight" || scene.id === "tree-spell") {
+        beginRound(game.players.values(), scene);
+    }
     game.answerReveal = null;
     game.tournamentResults = scene.id === "novel-18" ? getTournamentResults(game) : null;
     if (scene.type === "tree_spell") {
@@ -1971,6 +1965,7 @@ io.on("connection", (socket) => {
         socket.isAdmin = true;
         game.adminSocketId = socket.id;
         socket.emit("admin:game_restored", {
+            tournamentResults: game.tournamentResults,
             gameId: id, gameType: game.gameType || "harry-potter", status: game.status, paused: game.status === "paused",
             scene: game.currentScene ? { id: game.currentScene.id, title: game.currentScene.title, storyScene: game.currentScene.storyScene } : null,
             storyNavigation
@@ -2439,11 +2434,12 @@ socket.on(
         // answer counts; remove any previously awarded points before updating.
         if (player.snitchAnswer === "ron") player.score -= snitchScene.points;
         player.snitchAnswer = suspectId;
+        recordAnswer(game, player, suspectId === "ron");
         if (suspectId === "ron") player.score += snitchScene.points;
         socket.emit("snitch:answer_saved", { suspectId });
     });
 
-    // Authoritative scoring: green lasts one second, five times per round.
+    // Use the same green windows for scoring and the player display.
     socket.on("snitch:flight_click", () => {
         if (!socket.gameId) return;
         const game = games.get(socket.gameId);
@@ -2467,6 +2463,7 @@ socket.on(
             delta = snitchFlight.redPoints;
         }
         player.score += delta;
+        recordAnswer(game, player, windowIndex, now);
         socket.emit("snitch:flight_result", { delta, score: player.score });
     });
 
@@ -2483,6 +2480,7 @@ socket.on(
         const nextCorrect = answerId === "incendio";
         if (previousCorrect !== nextCorrect) player.score += nextCorrect ? garlandFire.points : -garlandFire.points;
         player.garlandAnswer = answerId;
+        recordAnswer(game, player, nextCorrect);
         socket.emit("garland:answer_result", { answerId });
     });
 
@@ -2496,12 +2494,14 @@ socket.on(
         const team = player && game.treeTeams?.[player.house];
         if (!team?.assignments.has(player.id) || team.solved) return;
         if (normalizeSpell(phrase) !== normalizeSpell(team.phrase)) {
+            recordAnswer(game, player, false);
             socket.emit("tree:submit_result", {correct:false});
             return;
         }
         const placementIndex = Object.values(game.treeTeams).filter(entry => entry.solved).length;
         const { submitter, teammate } = TREE_PLACEMENT_POINTS[placementIndex];
         team.solved = true;
+        recordAnswer(game, player, true);
         for (const member of game.players.values()) {
             if (member.house === player.house) {
                 member.score += member.id === player.id ? submitter : teammate;
@@ -2513,6 +2513,16 @@ socket.on(
             announcement: { text, voice }
         });
         socket.emit("tree:submit_result", {correct:true});
+        if (placementIndex + 1 === Object.keys(TREE_SPELLS).length) {
+            // Let the final house announcement play before leaving the minigame.
+            const remainingMs = game.sceneTimer.endsAt - Date.now();
+            const announcementMs = novelAudioDurations[voice] ?? 0;
+            if (announcementMs > 0 && announcementMs < remainingMs) {
+                startSceneTimer(game, announcementMs / 1000);
+            } else if (announcementMs === 0) {
+                moveToNextScene(game);
+            }
+        }
     });
 
     socket.on("potion-negative:answer", ({ optionIds } = {}) => {
@@ -2528,6 +2538,7 @@ socket.on(
         player.score += selectionPoints(optionIds, potionNegativeTest) -
             selectionPoints(player.negativePotionAnswer || [], potionNegativeTest);
         player.negativePotionAnswer = optionIds.slice();
+        recordAnswer(game, player, optionIds);
         socket.emit("potion-negative:answer_result", { optionIds: player.negativePotionAnswer });
     });
 
@@ -2545,6 +2556,7 @@ socket.on(
         player.score += selectionPoints(ingredientIds, potionRecipe) -
             selectionPoints(player.potionAnswer || [], potionRecipe);
         player.potionAnswer = ingredientIds.slice();
+        recordAnswer(game, player, ingredientIds);
         socket.emit("potion:answer_result", { ingredientIds: player.potionAnswer });
     });
 
@@ -2560,26 +2572,8 @@ socket.on(
         const nextCorrect = zone === invisibilityCloak.correctZone;
         if (previousCorrect !== nextCorrect) player.score += nextCorrect ? invisibilityCloak.points : -invisibilityCloak.points;
         player.cloakAnswer = zone;
+        recordAnswer(game, player, nextCorrect);
         socket.emit("cloak:answer_result", { zone });
-    });
-
-    socket.on("novel:finished", ({ sceneId, endsAt } = {}) => {
-        const game = games.get(socket.gameId);
-        if (!game || game.status !== "playing" || game.currentScene?.type !== "visual_novel" ||
-            game.currentScene.id !== sceneId || !game.sceneTimer || game.sceneTimer.endsAt !== endsAt) return;
-
-        const player = [...game.players.values()].find(member => member.socketId === socket.id);
-        if (!player) return;
-        const timer = game.sceneTimer;
-        timer.finishedPlayers ??= new Set();
-        timer.finishedPlayers.add(player.id);
-        const connected = [...game.players.values()].filter(member => io.sockets.sockets.has(member.socketId));
-        if (!connected.length || connected.some(member => !timer.finishedPlayers.has(member.id))) return;
-
-        clearTimeout(game.sceneTimerTimeout);
-        game.sceneTimerTimeout = null;
-        game.sceneTimer = null;
-        moveToNextScene(game);
     });
 
     socket.on("admin:next_scene", ({ sceneId } = {}, reply) => {

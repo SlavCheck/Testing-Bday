@@ -12,7 +12,7 @@
 
     <title>Багвартс: Новогодний релиз</title>
 
-    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/style.css?v=20261217-panel-center">
 
 </head>
 
@@ -31,9 +31,11 @@
             </div>
         
             <div id="miniGameSceneNumber" class="hidden"></div>
-            <button id="musicToggle" type="button" aria-label="Музыка" aria-pressed="true">♫ Музыка</button>
-            <button id="voiceToggle">
-                🔊 Озвучка: ВКЛ
+            <button type="button" id="mixerToggle" popovertarget="audioMixer" title="Громкость" aria-label="Настроить громкость">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M4 5h3m5 0h8M4 12h9m5 0h2M4 19h2m5 0h9"/>
+                    <circle cx="9.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="19" r="2.5"/>
+                </svg>
             </button>
         
         </div>
@@ -43,7 +45,7 @@
             <h1>Багвартс: Новогодний релиз</h1>
             <div class="bugwarts-entry-scene" aria-label="Приветствие в Багвартсе">
                 <div class="bugwarts-entry-dialogue">
-                    <img class="bugwarts-entry-portrait" src="/assets/characters/NewYearsCH/Albert_Deploymore_tech_new_year_event_talking.png" alt="Альберт Деплоймор">
+                    <img class="bugwarts-entry-portrait" src="/assets/characters/NewYearsCH/Albert_Deploymore_tech_new_year_just_talking-v2.png" alt="Альберт Деплоймор">
                     <div class="bugwarts-entry-copy">
                         <strong>Альберт Деплоймор</strong>
                         <p>Добро пожаловать в Багвартс! Сегодня мы запускаем самый важный релиз года — Новогодняя магия 2.0.27! И впервые за его качество отвечают четыре факультета! Прошу всех занять свои места!</p>
@@ -217,14 +219,14 @@
 
     <section id="snitchFlight" class="snitch-flight hidden" aria-label="Поймай зелёный Снитч">
       <h1>Поймай Золотой Снитч!</h1>
-      <p class="snitch-flight-hint">Поймай Снитч, когда он станет зелёным на секунду: +10 очков. Красный: −5 очков.</p>
+      <p class="snitch-flight-hint" id="snitchFlightHint"></p>
       <div id="snitchFlightArena" class="snitch-flight-arena" role="group" aria-label="Область парения Снитча"><button id="flyingSnitch" class="flying-snitch" type="button" aria-label="Поймать Снитч"><img id="flyingSnitchImage" src="/assets/items/NewYearItems/Snitch_red.png" alt="" draggable="false"></button></div>
     </section>
 
-    <section id="garlandFire" class="garland-fire hidden" aria-label="Сожги гирлянду">
+    <section id="garlandFire" class="garland-fire hidden" aria-label="Гирлянда гори!">
       <div class="garland-card">
         <div class="garland-ornament" aria-hidden="true">✦ ─ ✧ ─ ✦ ─ ✧ ─ ✦</div>
-        <h1 id="garlandTitle">Сожги гирлянду!</h1>
+        <h1 id="garlandTitle">Гирлянда гори!</h1>
         <p id="garlandQuestion"></p>
         <div id="garlandOptions" class="garland-options" role="group" aria-label="Выбор заклинания"></div>
         <p id="garlandFeedback" class="garland-feedback" aria-live="polite"></p>
@@ -235,8 +237,9 @@
       <div class="vn-background" id="vnBackground"></div>
       <div class="vn-top"><span id="vnSceneTitle"></span></div>
       <section id="vnAwards" class="vn-awards hidden" aria-label="Итоги турнира факультетов"></section>
-      <div id="vnVote" class="vn-vote hidden" role="group" aria-labelledby="vnVoteTitle">
+      <div id="vnVote" class="vn-vote hidden" role="group" aria-labelledby="vnVoteTitle" aria-describedby="vnVoteHint">
         <h2 id="vnVoteTitle" class="vn-vote-title">Выбери виновного</h2>
+        <p id="vnVoteHint" class="vn-vote-hint">Чтобы освежить память, листай показания кнопками «Назад» и «Далее» внизу.</p>
         <div id="vnVoteOptions" class="vn-vote-options"></div>
         <p id="vnVoteStatus" aria-live="polite"></p>
       </div>
@@ -259,6 +262,7 @@
     <section id="treeSpell" class="tree-spell hidden" aria-label="Финальное испытание">
       <div class="tree-spell-card">
         <h1>Собери заклинание</h1>
+        <div id="treeKeys" aria-label="Ключи факультетов" role="group"></div>
         <p>Сообщите друг другу свои слова и их номера. Соберите заклинание и введите его целиком.</p>
         <div class="tree-word-card" id="treeWordCard" aria-live="polite">
           <strong>Загрузка слова…</strong>
@@ -299,7 +303,10 @@
         <h1 id="cloakTitle">Найди мантию-невидимку!</h1>
         <p id="cloakQuestion"></p>
         <div class="cloak-board">
-          <img id="cloakRoomImage" width="1254" height="1254" alt="Выручай-комната">
+          <button type="button" id="cloakZoom" disabled>
+            <img id="cloakRoomImage" width="1254" height="1254" alt="Выручай-комната" draggable="false">
+            <span aria-hidden="true"></span>
+          </button>
           <div id="cloakZones" class="cloak-zones" role="group" aria-label="Четыре участка для осмотра"></div>
         </div>
         <div id="cloakActions" class="cloak-actions hidden">
@@ -433,6 +440,27 @@
 </section>
 
     </main>
+    <section id="audioMixer" popover aria-label="Громкость">
+        <header><strong>Громкость</strong><button type="button" popovertarget="audioMixer" popovertargetaction="hide" aria-label="Закрыть">×</button></header>
+        <div class="mixer-row">
+            <label for="musicLevel">Музыка</label>
+            <output for="musicLevel"></output>
+            <button type="button" id="musicToggle" aria-label="Музыка" aria-pressed="true">ВКЛ</button>
+            <input type="range" id="musicLevel" value="25">
+        </div>
+        <div class="mixer-row">
+            <label for="voiceLevel">Озвучка</label>
+            <output for="voiceLevel"></output>
+            <button type="button" id="voiceToggle" aria-label="Озвучка" aria-pressed="true">ВКЛ</button>
+            <input type="range" id="voiceLevel" value="100">
+        </div>
+        <div class="mixer-row">
+            <label for="effectsLevel">Эффекты</label>
+            <output for="effectsLevel"></output>
+            <button type="button" id="effectsToggle" aria-label="Эффекты" aria-pressed="true">ВКЛ</button>
+            <input type="range" id="effectsLevel" value="100">
+        </div>
+    </section>
 
 
     <!-- Socket.io -->
@@ -441,7 +469,8 @@
 
     <!-- Наш JavaScript -->
 
-    <script src="/js/app.js?v=20261208-novel-events"></script>
+    <script src="/js/bugwarts-effects.js?v=20261217-static"></script>
+    <script src="/js/app.js?v=20261217-portrait"></script>
 
 </body>
 

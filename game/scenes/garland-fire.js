@@ -3,7 +3,7 @@
 module.exports = {
   id: "garland-fire",
   type: "garland_fire",
-  title: "Сожги гирлянду!",
+  title: "Гирлянда гори!",
   duration: 30,
   question: "Какое заклинание поможет сжечь гирлянду?",
   options: [

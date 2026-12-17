@@ -132,6 +132,21 @@ button {
 }
 
 
+#startGameDialog {
+    margin: auto;
+    max-width: min(420px, 92vw);
+    padding: 24px;
+    border: 1px solid #398d63;
+    border-radius: 16px;
+    background: #10251f;
+    color: white;
+    text-align: center;
+}
+#startGameDialog::backdrop { background: #000a; }
+#startGameDialog p { margin: 16px 0; }
+#startGameDialog button { width: auto; padding: 12px 16px; color: white; background: #344442; }
+#startGameDialog button[value="start"] { background: #18764d; }
+
 .start-button {
 
     width: 100%;

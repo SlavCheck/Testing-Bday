@@ -169,34 +169,6 @@ button:disabled {
 }
 
 
-/* VOICE */
-
-:is(#voiceToggle, #musicToggle) {
-    min-width: 150px;
-    height: 42px;
-
-    margin: 0;
-    padding: 10px 14px;
-
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 8px;
-
-    background: rgba(0, 0, 0, 0.75);
-
-    color: white;
-
-    font-size: 14px;
-    font-weight: bold;
-
-    cursor: pointer;
-    user-select: none;
-}
-
-:is(#voiceToggle, #musicToggle):hover {
-    background: rgba(0, 0, 0, 0.9);
-}
-
-
 /* ==================================================
    JOIN / LOBBY / TEAM / WAITING SCREENS
 ================================================== */
@@ -1941,17 +1913,6 @@ button:disabled {
         font-size: 15px;
     }
 
-    :is(#voiceToggle, #musicToggle) {
-        min-width: auto;
-        height: 36px;
-
-        padding:
-            7px 10px;
-
-        font-size: 12px;
-    }
-
-
     /* JOIN / LOBBY / WAITING */
 
     #joinScreen,
@@ -2848,17 +2809,16 @@ button:disabled {
   border: 0;
   box-shadow: none;
 }
-#miniGameSceneNumber { padding: 6px 8px; border-radius: 8px; color: #fff; font: 600 13px system-ui, sans-serif; }
+#miniGameSceneNumber { display: flex; align-items: center; justify-content: center; height: 42px; padding: 8px 14px; border-radius: 8px; color: #fff; font: 700 14px/1 system-ui, sans-serif; white-space: nowrap; }
 #miniGameSceneNumber,
-#sceneTimer,
-:is(#voiceToggle, #musicToggle) {
+#sceneTimer {
   background: rgba(8, 33, 27, .55);
   border: 1px solid rgba(119, 209, 163, .24);
   box-shadow: none;
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
 }
-:is(#voiceToggle, #musicToggle):hover { background: rgba(19, 75, 53, .75); }
+
 @media (max-width: 767px) {
   .snitch-mystery {
     inset: 0;
@@ -2866,8 +2826,20 @@ button:disabled {
     padding-top: 60px;
   }
   .top-right-controls { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); gap: 6px; }
-  #sceneTimer { min-width: 66px; height: 36px; padding: 6px 8px; font-size: 14px; }
-  :is(#voiceToggle, #musicToggle) { min-width: 0; height: 36px; padding: 6px 9px; font-size: 12px; }
+  .top-right-controls > :is(#sceneTimer, #miniGameSceneNumber) {
+    min-width: 40px;
+    height: 40px;
+    padding: 6px 8px;
+    font-size: 14px;
+    white-space: nowrap;
+    background: rgba(5, 24, 21, .94);
+    border-color: #547768;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    opacity: 1;
+    transform: none;
+  }
+  .top-right-controls #sceneTimer { min-width: 66px; font-variant-numeric: tabular-nums; }
 }
 
 
@@ -3258,6 +3230,59 @@ button:disabled {
     border-radius: 12px;
 }
 .cloak-board img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#cloakZoom {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: transparent;
+    transform: none;
+    touch-action: manipulation;
+    user-select: none;
+}
+#cloakZoom:enabled { cursor: zoom-in; }
+#cloakZoom.zoomed { cursor: grab; touch-action: none; }
+#cloakZoom.zoomed:active { cursor: grabbing; }
+#cloakZoom img { transform-origin: top left; pointer-events: none; }
+#cloakZoom:enabled span {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 5px 9px;
+    border: 1px solid #7ecb9b;
+    border-radius: 12px;
+    background: #051d16e6;
+    color: #effff4;
+    font: 600 12px system-ui, sans-serif;
+}
+#cloakZoom:focus-visible { outline: 3px solid #adf7c8; outline-offset: -4px; }
+.cloak-result .cloak-card {
+    width: min(100%, calc(100dvh - 90px), 900px);
+    padding: 0;
+    overflow: hidden;
+}
+.cloak-result .cloak-card > :not(.cloak-board) { display: none; }
+.cloak-result .cloak-board { width: 100%; border: 0; }
+.cloak-result #cloakZoom { pointer-events: none; transition: none; }
+.cloak-result-mirror #cloakZoom {
+    transform-origin: 0 54%;
+    transform: scale(1.85);
+}
+/* The translucent fold behind the books is centered at (306, 647) in mirror.jpg. */
+.cloak-result-mirror #cloakZoom::after {
+    content: "";
+    position: absolute;
+    left: 24.4%;
+    top: 51.6%;
+    width: 8.6%;
+    height: 6.1%;
+    transform: translate(-50%, -50%) rotate(-38deg);
+    border: clamp(2px, .42vmin, 4px) solid #ff302b;
+    border-radius: 52% 48% 54% 46%;
+    box-shadow: 0 0 2px #360000, inset 0 0 2px #360000;
+}
 .cloak-zones {
     position: absolute;
     inset: 0;
@@ -3376,6 +3401,7 @@ button:disabled {
     padding: 10px 0;
 }
 
+.vn-vote-hint { margin: 0 0 10px; text-align: center; color: #e4eee8; font: 500 14px/1.35 system-ui, sans-serif; }
 .vn-vote-title {
     margin: 0 0 14px;
     color: #f5d18a;
@@ -3439,6 +3465,42 @@ button:disabled {
 }
 
 @media (max-width: 620px) {
+    .visual-novel:has(.vn-vote:not(.hidden)) > .vn-top {
+        padding-bottom: 4px;
+    }
+    .vn-vote {
+        width: min(94vw, 440px);
+        padding: 4px 0;
+        flex: 1 1 0;
+        min-height: 260px;
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        max-height: 480px;
+    }
+    .vn-vote-title { margin-bottom: 4px; }
+    .vn-vote-hint { margin-bottom: 6px; font-size: 12px; }
+    .vn-vote-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .vn-vote-options button {
+        min-width: 0;
+        min-height: 0;
+        padding: 5px;
+        gap: 4px;
+        font-size: clamp(12px, 3.4vw, 15px);
+    }
+    .vn-vote-options img {
+        flex: 1 1 0;
+        min-height: 0;
+        height: auto;
+    }
+    #vnVoteStatus {
+        margin-top: 4px;
+        min-height: 2.5em;
+        font: 12px/1.25 system-ui, sans-serif;
+    }
     .vn-nav { gap: 5px; }
     #vnPrev, #vnNext { padding: 10px; font-size: 13px; }
 }
@@ -3479,6 +3541,7 @@ button:disabled {
 }
 
 #visualNovel .vn-dialogue-content {
+    --portrait-width: clamp(86px, 27vw, 290px);
     height: 100%;
     gap: 0;
     min-height: 0;
@@ -3493,7 +3556,7 @@ button:disabled {
 
 #visualNovel #vnCharacters {
     align-self: stretch;
-    flex: 0 0 clamp(86px, 27vw, 290px);
+    flex: 0 0 var(--portrait-width);
     min-height: 0;
     height: auto;
     overflow: visible;
@@ -3513,6 +3576,27 @@ button:disabled {
 
 #visualNovel .vn-speaker {
     margin-bottom: 4px;
+}
+
+/* Balance the portrait column on the other side of the heading only. */
+#visualNovel #vnCharacters:not(:empty) + .vn-dialogue-body .vn-speaker {
+    margin-inline-end: var(--portrait-width);
+}
+
+.vn-speaker,
+.bugwarts-entry-copy strong {
+    text-align: center;
+    line-height: 1.2;
+}
+
+.vn-speaker::after,
+.bugwarts-entry-copy strong::after {
+    content: "✦";
+    display: block;
+    width: min(110px, 100%);
+    margin: 3px auto 0;
+    font: 12px/1 Georgia, serif;
+    background: linear-gradient(to right, transparent, #c7a566 40%, transparent 40% 60%, #c7a566 60%, transparent) center / 100% 1px no-repeat;
 }
 
 #visualNovel .vn-text {
@@ -3560,7 +3644,130 @@ button:disabled {
     min-height: calc(min(760px, 90vh) - 2 * clamp(18px, 3vw, 40px));
 }
 
+[data-house="gryffindor"] { --magic-color: #ff414c; }
+[data-house="slytherin"] { --magic-color: #32e796; }
+[data-house="ravenclaw"] { --magic-color: #479bff; }
+[data-house="hufflepuff"] { --magic-color: #ffcb39; }
+
+#waitingScreen.awaiting-crest #assignedHouseCrest { opacity: 0; }
+#waitingScreen.sorting::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse, transparent 38%, var(--magic-color) 115%);
+    animation: house-light 1.95s both;
+}
+.sorting .bugwarts-waiting-crest::before {
+    content: "";
+    position: absolute;
+    width: min(96vw, 64vh, 550px);
+    aspect-ratio: 1;
+    background: radial-gradient(closest-side, #fff5bf, var(--magic-color) 39%, transparent);
+    animation: house-light 1.95s both;
+    pointer-events: none;
+}
+@keyframes house-light {
+    0%, 100% { opacity: 0; }
+    35% { opacity: .8; }
+}
+.sorting #assignedHouseCrest {
+    animation: crest-arrival 1.55s cubic-bezier(.16,.76,.25,1) both;
+}
+@keyframes crest-arrival {
+    0%, 24% { opacity: 0; transform: scale(.55); }
+    55% { opacity: 1; transform: scale(1.07); filter: brightness(1.45) drop-shadow(0 0 16px var(--magic-color)); }
+    100% { opacity: 1; transform: scale(1); }
+}
+.sorting-dust {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    pointer-events: none;
+    filter: drop-shadow(0 0 4px #ffbd46);
+}
+.sorting-dust i {
+    position: absolute;
+    width: 10px;
+    height: 14px;
+    background: #fff3ae;
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.sorting-dust i:nth-child(3n) { background: white; width: 5px; height: 7px; }
+.sorting-dust i:nth-child(4n) { background: var(--magic-color); }
+
+.snitch-trail { position: absolute; inset: 0; pointer-events: none; }
+.snitch-trail i, .snitch-trail b {
+    position: absolute;
+    border-radius: 100%;
+    background: #fff3ad;
+    box-shadow: 0 0 5px #ffca43, 0 0 12px #ff9824;
+}
+.snitch-trail i { height: 2px; border-radius: 1px; transform-origin: left center; }
+.snitch-trail b { width: 4px; height: 4px; }
+
+#treeKeys {
+    display: flex;
+    justify-content: center;
+    gap: clamp(6px, 2vw, 22px);
+    margin: 14px auto;
+}
+#treeKeys > div {
+    position: relative;
+    width: min(21%, 10vh, 90px);
+    aspect-ratio: 1;
+    padding: 4px;
+    border: 1px solid #98937e66;
+    border-radius: 50%;
+    background: #081817aa;
+}
+#treeKeys img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: grayscale(1) brightness(.65);
+    transition: filter .5s;
+}
+#treeKeys .lit {
+    border-color: #ffe193;
+    background: radial-gradient(closest-side, var(--magic-color), #102624);
+    box-shadow: 0 0 16px color-mix(in srgb, var(--magic-color) 58%, transparent);
+    animation: crest-awake .65s ease-out;
+}
+#treeKeys .lit img { filter: drop-shadow(0 0 4px var(--magic-color)); }
+#treeKeys .lit::after {
+    content: "✓";
+    position: absolute;
+    bottom: -3px;
+    right: 0;
+    width: 1.4em;
+    line-height: 1.4;
+    border-radius: 50%;
+    color: #271b06;
+    background: #ffe193;
+    font-weight: bold;
+    font-size: clamp(12px, 2vw, 16px);
+}
+@keyframes crest-awake {
+    45% { transform: scale(1.12); filter: brightness(1.5); }
+}
+@media (max-width: 700px), (max-height: 760px) {
+    .tree-spell { padding: 58px 10px 10px; }
+    .tree-spell-card { padding: 12px; max-height: 100%; }
+    .tree-spell-card h1 { font-size: 24px; }
+    .tree-spell-card p { margin: 6px 0; line-height: 1.3; }
+    .tree-word-card { padding: 8px; margin: 10px auto; }
+    #treeSpellForm { margin-top: 10px; gap: 7px; }
+    #treeSpellInput { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sorting #assignedHouseCrest, #treeKeys .lit { animation: none; }
+    #treeKeys img { transition: none; }
+    #waitingScreen.sorting::after, .sorting .bugwarts-waiting-crest::before { display: none; }
+}
+
 .bugwarts-waiting-crest {
+    position: relative;
     flex: 1;
     display: grid;
     place-items: center;
@@ -3608,9 +3815,6 @@ button:disabled {
         min-height: 0;
     }
 }
-
-#musicToggle[aria-pressed="false"] { opacity: .65; }
-@media (max-width: 420px) { #musicToggle { font-size: 0; } #musicToggle::before { content: "♫"; font-size: 16px; } }
 
 #resultsScreen.house-results {
     color: #fff3d7;
@@ -3727,6 +3931,19 @@ button:disabled {
     font-variant-numeric: tabular-nums;
 }
 
+.house-results-card tbody tr:nth-child(-n + 3):has(th[scope="row"]) {
+    background: linear-gradient(110deg, #e4ad43, #ffe59a 38%, #f6cc69 75%, #e8b44e);
+    color: #301d06;
+    outline: 1px solid #a36a18;
+    outline-offset: -1px;
+}
+
+.house-results-card tbody tr:nth-child(-n + 3):has(th[scope="row"]) > :is(th, td) {
+    font-weight: 700;
+    text-shadow: none;
+}
+
+
 /* Compact results shown alongside the closing dialogue. */
 .vn-awards {
     position: relative;
@@ -3819,32 +4036,196 @@ button:disabled {
     opacity: 1;
 }
 
-:has(> .answer-reveal-label) { position: relative; }
-
-.answer-reveal-label {
-    position: absolute;
-    z-index: 3;
-    top: 0;
-    left: 50%;
-    max-width: 100%;
-    padding: 6px 12px;
-    transform: translate(-50%, -68%);
-    border: 1px solid #9af4b8;
-    border-radius: 999px;
-    background: #102b20;
-    color: #b6ffd0;
-    text-align: center;
-    font: 800 clamp(12px, 2.4vw, 18px) system-ui, sans-serif;
-    pointer-events: none;
-    animation: answer-reveal-fade var(--answer-reveal-duration, 3s) ease-out both;
+.answer-reveal-wrong:disabled {
+    border-color: #ff646b;
+    box-shadow: inset 0 0 0 2px #ff646b, 0 0 16px #ff646b66;
+    opacity: 1;
 }
 
-@keyframes answer-reveal-fade {
-    0% { opacity: 0; transform: translate(-50%, -42%); }
-    12%, 70% { opacity: 1; transform: translate(-50%, -68%); }
-    100% { opacity: 0; transform: translate(-50%, -110%); }
+#mixerToggle, #audioMixer {
+    background: #09241ff5;
+    color: #fff;
+    border: 1px solid #547768;
+    font: 600 15px system-ui, sans-serif;
+}
+#mixerToggle {
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    cursor: pointer;
+}
+#mixerToggle:hover, body:has(#audioMixer:popover-open) #mixerToggle { color: #ffe199; }
+#audioMixer {
+    position: fixed;
+    inset: calc(max(12px, env(safe-area-inset-top)) + 48px) max(10px, env(safe-area-inset-right)) auto auto;
+    width: min(310px, 94vw);
+    max-height: calc(100dvh - 80px);
+    margin: 0;
+    padding: 12px 18px;
+    border-radius: 14px;
+    box-shadow: 0 12px 36px #0009;
+}
+#audioMixer header { display: flex; align-items: center; justify-content: space-between; }
+#audioMixer header, #audioMixer output { color: #ffde93; }
+#audioMixer header button { color: inherit; background: transparent; padding: 0 6px; font-size: 24px; }
+#audioMixer .mixer-row {
+    display: grid;
+    grid-template-columns: 1fr auto 76px;
+    gap: 2px 12px;
+    align-items: center;
+    margin-top: 10px;
+}
+.mixer-row output { font-variant-numeric: tabular-nums; }
+.mixer-row button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+    height: 34px;
+    border-radius: 17px;
+    border: 1px solid #88c69f;
+    background: #205942;
+    color: #e6ffeb;
+    font: 700 12px system-ui, sans-serif;
+}
+.mixer-row button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #92f7af; }
+.mixer-row button[aria-pressed="false"] { background: #162822; border-color: #70837d; color: #d3ded9; }
+.mixer-row button[aria-pressed="false"]::before { background: #96a39d; }
+#audioMixer input { grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; height: 30px; accent-color: #f5c769; cursor: pointer; }
+@media (max-width: 767px) {
+    #mixerToggle { width: 38px; height: 40px; }
+}
+.top-right-controls #sceneTimer.urgent {
+    background: #7d201a;
+    border-color: #ffcf74;
+    color: #fff2c7;
+    box-shadow: 0 0 14px #ff9a3680;
+}
+.bugwarts-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9998; }
+#visualNovel .bugwarts-fx { position: absolute; z-index: 1; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+    #visualNovel .vn-dialogue-body { padding-block: 6px; }
+    #visualNovel .vn-speaker { font-size: 17px; }
+    #visualNovel .vn-text { font-size: 16px; line-height: 1.3; }
+    #visualNovel .vn-nav { margin-top: 3px; }
+    #visualNovel #vnPrev, #visualNovel #vnNext { padding-block: 8px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .answer-reveal-label { animation: none; }
+@media (max-width: 767px) and (orientation: portrait) {
+    #visualNovel > .vn-dialogue {
+        margin-bottom: max(12px, env(safe-area-inset-bottom));
+        height: clamp(172px, 26dvh, 220px);
+        --portrait-overhang: 0px;
+    }
+    #visualNovel .vn-text {
+        font-size: clamp(16px, 4.3vw, 18px);
+        line-height: 1.35;
+    }
+    /* Keep portraits inside the panel while cards or standings are visible. */
+    #visualNovel.vn-story > .vn-dialogue {
+        height: clamp(256px, 32dvh, 280px);
+        --art-width: 56%;
+    }
+    #visualNovel.vn-story .vn-dialogue-body {
+        padding: 10px 16px 8px;
+    }
+    #visualNovel.vn-story .vn-text {
+        grid-row: 2;
+        font-size: clamp(18px, 4.8vw, 21px);
+        line-height: 1.4;
+    }
+    #visualNovel.vn-story #vnCharacters {
+        position: absolute;
+        bottom: calc(100% + 2px);
+        left: 0;
+        width: var(--art-width);
+        height: min(38dvh, 74vw, 380px);
+    }
+    #visualNovel.vn-story .vn-dialogue-content {
+        --portrait-width: 0px;
+    }
+    #visualNovel.vn-story .vn-speaker {
+        margin: 0 0 6px;
+        font-size: clamp(17px, 4.6vw, 21px);
+    }
+    #visualNovel[data-speaker-side="right"].vn-story #vnCharacters {
+        left: auto;
+        right: 0;
+    }
+    #visualNovel:has(#vnVote:not(.hidden)) .vn-dialogue-content {
+        padding-bottom: 44px;
+    }
+    #visualNovel:has(#vnVote:not(.hidden)) .vn-nav {
+        position: absolute;
+        inset: auto 10px 6px;
+        justify-content: space-between;
+    }
+    @media (max-width: 375px) {
+        #visualNovel.vn-story .vn-dialogue-body { padding: 8px 12px 6px; }
+        #visualNovel.vn-story .vn-text { line-height: 1.25; }
+        #visualNovel .vn-speaker { font-size: 15px; }
+    }
+}
+
+/* The heading spans the frame, while the copy stays beside the portrait. */
+.bugwarts-entry-dialogue,
+.bugwarts-waiting-dialogue .vn-dialogue-content {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    row-gap: 0;
+}
+.bugwarts-entry-copy,
+.bugwarts-waiting-dialogue .vn-dialogue-body {
+    display: contents;
+}
+.bugwarts-entry-portrait,
+.bugwarts-waiting-dialogue .vn-characters {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: center;
+}
+.bugwarts-entry-copy strong,
+.bugwarts-waiting-dialogue .vn-speaker {
+    grid-area: 1 / 1 / 2 / -1;
+    align-self: end;
+}
+.bugwarts-entry-copy p,
+.bugwarts-waiting-dialogue .vn-text {
+    grid-area: 2 / 2;
+    align-self: start;
+}
+
+@media (max-width: 620px) {
+    .bugwarts-entry-portrait,
+    .bugwarts-waiting-dialogue .vn-characters {
+        grid-row: 2;
+    }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+    #visualNovel:not(.vn-story) .vn-dialogue-content {
+        display: grid;
+        grid-template-columns: var(--portrait-width) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        padding-top: 6px;
+        --portrait-overhang: 0px;
+    }
+    #visualNovel:not(.vn-story) .vn-dialogue-body { display: contents; }
+    #visualNovel:not(.vn-story) #vnCharacters {
+        grid-area: 2 / 1 / 4 / 2;
+        width: 100%;
+    }
+    #visualNovel:not(.vn-story) #vnCharacters + .vn-dialogue-body .vn-speaker {
+        grid-area: 1 / 1 / 2 / -1;
+        margin-inline: 0;
+    }
+    #visualNovel:not(.vn-story) :is(.vn-text, .vn-nav) {
+        grid-column: 2;
+        margin-inline: 8px;
+    }
 }

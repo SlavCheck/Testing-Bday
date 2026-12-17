@@ -95,6 +95,71 @@ const adminStatus =
 
 
 const ADMIN_SESSION_KEY = "testingBday_adminSession";
+const RESULTS_KEY = "testingBday_lastBugwartsResults";
+let lastResults;
+
+function showResultsExport(snapshot, saved) {
+    if (!snapshot?.gameId || !Array.isArray(snapshot.results) || !snapshot.houseScores) return;
+    lastResults = snapshot;
+    document.getElementById("resultsTitle").textContent =
+        `Итоги Багвартса · ${snapshot.gameId} · Игроков: ${snapshot.results.length}`;
+    document.getElementById("resultsStorage").textContent = saved
+        ? "В этом браузере хранятся итоги последнего турнира. Скачайте их до следующего награждения."
+        : "Браузер не сохранил итоги. Скачайте файл до закрытия страницы.";
+    document.getElementById("resultsExport").classList.remove("hidden");
+}
+
+try {
+    showResultsExport(JSON.parse(localStorage.getItem(RESULTS_KEY)), true);
+} catch (error) {
+    console.warn("Не удалось прочитать итоги", error);
+}
+
+function saveTournamentResults(data) {
+    if (currentAdminGameType === "classic" || !data?.houseScores || !Array.isArray(data.results)) return;
+    const snapshot = { gameId: gameCodeElement.textContent, results: data.results, houseScores: data.houseScores };
+    try {
+        localStorage.setItem(RESULTS_KEY, JSON.stringify(snapshot));
+    } catch {
+        showResultsExport(snapshot, false);
+        return;
+    }
+    showResultsExport(snapshot, true);
+}
+
+function csvCell(value) {
+    if (typeof value === "number") return String(value);
+    // Keep player-supplied names from becoming spreadsheet formulas.
+    const text = String(value).replace(/[\r\n\t]/g, " ").replace(/^\s*[=+@-]/, "'$&");
+    return '"' + text.replaceAll('"', '""') + '"';
+}
+
+function tournamentCsv({ gameId, results, houseScores }) {
+    const rows = [["Игра", "Факультет", "Очки факультета", "Место в факультете", "Никнейм", "Очки игрока", "Топ-3", "Безошибочных испытаний", "Суммарное время с учётом пропусков (мс)"]];
+    const houses = Object.keys(HOUSE_NAMES).sort((a, b) => houseScores[b] - houseScores[a]);
+    for (const id of houses) {
+        const team = [gameId, HOUSE_NAMES[id].split(" ").slice(1).join(" "), houseScores[id] ?? 0];
+        const players = results.filter(p => p.house === id);
+        if (!players.length) rows.push([...team, "", "", "", "", "", ""]);
+        players.forEach((player, index) => {
+            rows.push([...team, index + 1, player.nickname, player.score, index < 3 ? "Да" : "",
+                player.perfectRounds ?? "", player.answerTimeMs ?? ""]);
+        });
+    }
+    return "\uFEFF" + rows.map(row => row.map(csvCell).join(";")).join("\r\n");
+}
+
+document.getElementById("downloadResults").addEventListener("click", () => {
+    if (!lastResults) return;
+    const file = new Blob([tournamentCsv(lastResults)], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = `Bugwarts-${lastResults.gameId}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+});
 const scenePanel = document.getElementById("devScenePanel");
 const currentSceneLabel = document.getElementById("adminCurrentScene");
 const nextSceneButton = document.getElementById("nextSceneButton");
@@ -110,6 +175,8 @@ function updateSceneControls(scene, status) {
         : story?.continues ? "Следующий этап" : "Следующая сцена";
 }
 
+const backToGames = document.getElementById("backToGames");
+
 function showAdminGame(gameId, status = "lobby", gameType = "harry-potter") {
     adminGameTypeLabel.textContent = GAME_MODE_LABELS[gameType] || GAME_MODE_LABELS["harry-potter"];
     showGameTeamCards(gameType);
@@ -118,9 +185,12 @@ function showAdminGame(gameId, status = "lobby", gameType = "harry-potter") {
     createGameSection.classList.add("hidden");
     gameSection.classList.remove("hidden");
     const isLobby = status === "lobby";
+    backToGames.dataset.status = status;
     const paused = status === "paused";
     startGameButton.disabled = !isLobby;
-    startGameButton.textContent = isLobby ? "🚀 НАЧАТЬ ИГРУ" : "ИГРА ИДЁТ";
+    backToGames.classList.toggle("hidden", !isLobby && status !== "finished");
+    backToGames.textContent = isLobby ? "← Назад к выбору игры" : "＋ Новая игра";
+    startGameButton.textContent = isLobby ? "🚀 НАЧАТЬ ИГРУ" : status === "finished" ? "ИГРА ЗАВЕРШЕНА" : "ИГРА ИДЁТ";
     pauseGameButton.classList.toggle("hidden", isLobby || status === "finished");
     pauseGameButton.disabled = isLobby || status === "finished";
     pauseGameButton.dataset.paused = String(paused);
@@ -137,16 +207,17 @@ socket.on("connect", () => {
         if (session.gameId && session.adminToken) socket.emit("admin:restore_game", session);
     } catch { localStorage.removeItem(ADMIN_SESSION_KEY); }
 });
-socket.on("admin:game_restored", ({ gameId, status, gameType, scene, storyNavigation }) => {
+socket.on("admin:game_restored", ({ gameId, status, gameType, scene, storyNavigation, tournamentResults }) => {
     populateSceneSelect(storyNavigation);
     showAdminGame(gameId, status, gameType);
+    saveTournamentResults(tournamentResults);
     updateSceneControls(scene, status);
 });
 socket.on("disconnect", () => { scenePanel.disabled = true; });
-socket.on("game:finished", () => {
+socket.on("game:finished", (results) => {
+    saveTournamentResults(results);
     updateSceneControls(null, "finished");
-    pauseGameButton.classList.add("hidden");
-    adminStatus.textContent = "Игра завершена";
+    showAdminGame(gameCodeElement.textContent, "finished", currentAdminGameType);
 });
 nextSceneButton.addEventListener("click", () => {
     nextSceneButton.disabled = true;
@@ -156,13 +227,32 @@ nextSceneButton.addEventListener("click", () => {
             error ? "Сервер не ответил. Проверьте текущую сцену." : (result?.message || "");
     });
 });
-socket.on("admin:restore_error", ({ message }) => {
+function showGameMenu() {
     localStorage.removeItem(ADMIN_SESSION_KEY);
     createGameSection.classList.remove("hidden");
     gameSection.classList.add("hidden");
     createGameButton.disabled = false;
-    createGameButton.textContent = "⚡ СОЗДАТЬ ГАРРИ ПОТТЕР: БИТВА ЗА НОВЫЙ ГОД";
-    document.getElementById("createClassicGameButton").disabled = false;
+    createClassicGameButton.disabled = false;
+    gameCodeElement.textContent = "";
+    lobbyLink.value = "";
+    copyStatus.textContent = "";
+    document.getElementById("devSceneStatus").textContent = "";
+    updateSceneControls(null, "lobby");
+    createGameButton.focus();
+}
+
+backToGames.addEventListener("click", () => {
+    if (backToGames.classList.contains("hidden")) return;
+    if (backToGames.dataset.status === "lobby" && playerList.childElementCount &&
+        !confirm("В лобби уже есть игроки. После выхода им понадобится новая ссылка. Выйти из лобби?")) return;
+    // A fresh socket leaves the old room, keeping its events out of the next game.
+    socket.disconnect();
+    showGameMenu();
+    socket.connect();
+});
+
+socket.on("admin:restore_error", ({ message }) => {
+    showGameMenu();
     console.warn(message);
 });
 
@@ -192,13 +282,15 @@ socket.on("admin:game_created", ({ gameId, gameType, adminToken, storyNavigation
     populateSceneSelect(storyNavigation);
     localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ gameId, adminToken }));
     showAdminGame(gameId, "lobby", gameType);
+    renderLobby({ players: [], status: "lobby" });
 });
 
 // ==================================================
 // LOBBY UPDATE
 // ==================================================
 
-socket.on("lobby:update", ({ players, gameType, status }) => {
+socket.on("lobby:update", renderLobby);
+function renderLobby({ players, gameType, status }) {
     if (gameType) showGameTeamCards(gameType);
     playerCountElement.textContent = players.length;
     const counts = Object.fromEntries(Object.keys(HOUSE_NAMES).map(id => [id, 0]));
@@ -264,46 +356,28 @@ socket.on("lobby:update", ({ players, gameType, status }) => {
     adminStatus.textContent = players.length
         ? "Факультеты распределены. Можно начинать!"
         : "Ожидаем игроков...";
-});
+}
 
 // ==================================================
 // START GAME
 // ==================================================
 
-startGameButton.addEventListener(
-    "click",
-    () => {
-
-        const confirmed =
-            confirm(
-                "Факультеты распределены.\n\nНачать игру?"
-            );
-
-
-        if (!confirmed) {
-            return;
-        }
-
-
-        console.log(
-            "Запускаем игру..."
-        );
-
-
-        startGameButton.disabled =
-            true;
-
-
-        startGameButton.textContent =
-            "ЗАПУСК ИГРЫ...";
-
-
-        socket.emit(
-            "admin:start_game"
-        );
-
+const startGameDialog = document.getElementById("startGameDialog");
+startGameButton.addEventListener("click", () => {
+    startGameDialog.returnValue = "";
+    startGameDialog.showModal();
+});
+startGameDialog.addEventListener("close", () => {
+    if (startGameDialog.returnValue !== "start" || startGameButton.disabled) return;
+    if (!socket.connected) {
+        adminStatus.textContent = "Нет связи с сервером. Дождись переподключения.";
+        return;
     }
-);
+    startGameButton.disabled = true;
+    startGameButton.textContent = "ЗАПУСК ИГРЫ...";
+    backToGames.classList.add("hidden");
+    socket.emit("admin:start_game");
+});
 
 
 // ==================================================
@@ -313,6 +387,7 @@ startGameButton.addEventListener(
 socket.on(
     "admin:start_error",
     ({ message }) => {
+        backToGames.classList.remove("hidden");
 
         console.error(
             message
@@ -341,6 +416,8 @@ socket.on(
 socket.on(
     "game:started",
     ({ scene }) => {
+        backToGames.classList.add("hidden");
+        if (scene?.tournamentResults) saveTournamentResults(scene.tournamentResults);
         updateSceneControls(scene, "playing");
 
         console.log(

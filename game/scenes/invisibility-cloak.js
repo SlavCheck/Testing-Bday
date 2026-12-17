@@ -3,7 +3,7 @@ module.exports = {
   id: "invisibility-cloak",
   type: "cloak_search",
   title: "Найди мантию-невидимку!",
-  duration: 60,
+  duration: 45,
   question: "Осмотри участки комнаты. Ищи необычное мерцание и подтверди свой выбор.",
   correctZone: 2,
   points: 50
