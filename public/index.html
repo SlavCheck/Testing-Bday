@@ -12,7 +12,7 @@
 
     <title>Багвартс: Новогодний релиз</title>
 
-    <link rel="stylesheet" href="/css/style.css?v=20261217-panel-center">
+    <link rel="stylesheet" href="/css/style.css?v=20261218-recovery">
 
 </head>
 
@@ -239,7 +239,7 @@
       <section id="vnAwards" class="vn-awards hidden" aria-label="Итоги турнира факультетов"></section>
       <div id="vnVote" class="vn-vote hidden" role="group" aria-labelledby="vnVoteTitle" aria-describedby="vnVoteHint">
         <h2 id="vnVoteTitle" class="vn-vote-title">Выбери виновного</h2>
-        <p id="vnVoteHint" class="vn-vote-hint">Чтобы освежить память, листай показания кнопками «Назад» и «Далее» внизу.</p>
+        <p id="vnVoteHint" class="vn-vote-hint"><span aria-hidden="true">💡</span> Листай показания кнопками <strong>«Назад»</strong> и <strong>«Далее»</strong> внизу.</p>
         <div id="vnVoteOptions" class="vn-vote-options"></div>
         <p id="vnVoteStatus" aria-live="polite"></p>
       </div>
@@ -263,6 +263,23 @@
       <div class="tree-spell-card">
         <h1>Собери заклинание</h1>
         <div id="treeKeys" aria-label="Ключи факультетов" role="group"></div>
+        <div id="treeRecovery" role="status" aria-atomic="true">
+          <div data-step="error">
+            <h2>CHRISTMAS DEPLOYMENT FAILED</h2>
+            <p>Недостаточно магических ключей</p>
+            <strong id="treeRecoveryCount"></strong>
+          </div>
+          <div data-step="backup">
+            <h2>EMERGENCY RECOVERY</h2>
+            <p>Обнаружена резервная копия праздничной магии</p>
+            <code>new_year_final_final_v2_точно_рабочая.zip</code>
+            <p>Восстановление…</p>
+          </div>
+          <div data-step="success">
+            <h2>✓ BACKUP RESTORED</h2>
+            <p>Все магические ключи восстановлены!</p>
+          </div>
+        </div>
         <p>Сообщите друг другу свои слова и их номера. Соберите заклинание и введите его целиком.</p>
         <div class="tree-word-card" id="treeWordCard" aria-live="polite">
           <strong>Загрузка слова…</strong>
@@ -465,12 +482,17 @@
 
     <!-- Socket.io -->
 
+    <dialog id="sessionTransferred" aria-labelledby="transferTitle">
+        <h2 id="transferTitle">Магическое соединение перенесено</h2>
+        <p>Игра открыта в другой вкладке. Эту страницу можно закрыть.</p>
+        <button id="resumeHere" type="button">Продолжить игру здесь</button>
+    </dialog>
     <script src="/socket.io/socket.io.js"></script>
 
     <!-- Наш JavaScript -->
 
     <script src="/js/bugwarts-effects.js?v=20261217-static"></script>
-    <script src="/js/app.js?v=20261217-portrait"></script>
+    <script src="/js/app.js?v=20261218-recovery"></script>
 
 </body>
 

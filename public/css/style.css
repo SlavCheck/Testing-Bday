@@ -3401,7 +3401,20 @@ button:disabled {
     padding: 10px 0;
 }
 
-.vn-vote-hint { margin: 0 0 10px; text-align: center; color: #e4eee8; font: 500 14px/1.35 system-ui, sans-serif; }
+.vn-vote-hint {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    background: #091224ed;
+    border: 1px solid #c7a566;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px #0005;
+    text-align: center;
+    text-wrap: balance;
+    color: #fff;
+    font: 600 18px/1.35 system-ui, sans-serif;
+    text-shadow: 0 1px 4px #000, 0 0 8px #071122;
+}
+.vn-vote-hint strong { color: #ffda88; }
 .vn-vote-title {
     margin: 0 0 14px;
     color: #f5d18a;
@@ -3478,7 +3491,7 @@ button:disabled {
         max-height: 480px;
     }
     .vn-vote-title { margin-bottom: 4px; }
-    .vn-vote-hint { margin-bottom: 6px; font-size: 12px; }
+    .vn-vote-hint { margin-bottom: 6px; padding: 5px 8px; font-size: 16px; }
     .vn-vote-options {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -3706,6 +3719,34 @@ button:disabled {
 .snitch-trail i { height: 2px; border-radius: 1px; transform-origin: left center; }
 .snitch-trail b { width: 4px; height: 4px; }
 
+.tree-spell:not(.recovering) #treeRecovery,
+.tree-spell.recovering .tree-spell-card > :not(#treeKeys, #treeRecovery) {
+    display: none !important;
+}
+.tree-spell.recovering .tree-spell-card {
+    width: min(660px, 100%);
+    background: #091224f5;
+    border-color: #c7a566;
+}
+#treeRecovery {
+    display: grid;
+    align-items: center;
+    min-height: 10em;
+    font-size: clamp(16px, 2.4vw, 20px);
+}
+#treeRecovery > div { display: none; }
+#treeRecovery[data-step="error"] > [data-step="error"],
+#treeRecovery[data-step="backup"] > [data-step="backup"],
+#treeRecovery[data-step="success"] > [data-step="success"] { display: block; }
+#treeRecovery h2 {
+    font: 700 clamp(17px, 3.6vw, 26px)/1.25 system-ui, sans-serif;
+    color: #ffda88;
+    text-wrap: balance;
+}
+#treeRecovery[data-step="error"] h2 { color: #ff9288; }
+#treeRecovery[data-step="success"] h2 { color: #88edbc; }
+#treeRecovery p { margin: 8px 0; text-wrap: balance; }
+#treeRecovery code { color: #ffda88; font-size: .88em; overflow-wrap: anywhere; }
 #treeKeys {
     display: flex;
     justify-content: center;
@@ -4228,4 +4269,26 @@ button:disabled {
         grid-column: 2;
         margin-inline: 8px;
     }
+}
+#sessionTransferred {
+    margin: auto;
+    width: min(92vw, 440px);
+    padding: 28px 20px;
+    border: 2px solid #c7a566;
+    border-radius: 16px;
+    background: #091224;
+    color: #fff;
+    text-align: center;
+}
+#sessionTransferred::backdrop { background: #071122ed; }
+#transferTitle { color: #f5d18a; font-size: 22px; }
+#sessionTransferred p { margin: 18px 0; line-height: 1.5; }
+#resumeHere {
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: #f5d18a;
+    color: #091224;
+    font: 700 16px system-ui, sans-serif;
+    cursor: pointer;
 }

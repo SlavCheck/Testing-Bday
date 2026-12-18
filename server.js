@@ -1018,6 +1018,24 @@ const REVEALED_ANSWER_IDS = {
 function moveToNextScene(game) {
     if (game.gameType !== "classic") {
         const sceneId = game.currentScene?.id;
+        // Optional interlude belongs to this room only. Never mark teams as solved
+        // or run scoring again when the backup supplies the missing keys.
+        if (sceneId === "tree-spell") {
+            const houses = Object.keys(TREE_SPELLS);
+            const solvedHouses = houses.filter(id => game.treeTeams[id]?.solved);
+            if (solvedHouses.length < houses.length) {
+                startStoryPhase(game, {
+                    id: "tree-recovery", type: "tree_recovery", duration: 8,
+                    title: "Аварийное восстановление", solvedHouses,
+                    storyScene: game.currentScene.storyScene
+                });
+                return;
+            }
+        }
+        if (sceneId === "tree-recovery") {
+            startStoryPhase(game, storyPhasesById.get("novel-17-after"));
+            return;
+        }
         const correctIds = REVEALED_ANSWER_IDS[sceneId];
         if (correctIds && !game.answerReveal) {
             game.answerReveal = { sceneId, correctIds };
@@ -2009,7 +2027,13 @@ io.on("connection", (socket) => {
                         `переподключается к партии ${normalizedGameId}`
                     );
 
-                    // Обновляем сведения о соединении
+                    // Only the latest connection can receive updates or submit answers.
+                    const previous = io.sockets.sockets.get(existingPlayer.socketId);
+                    if (previous && previous !== socket && previous.gameId === game.id && !previous.isAdmin) {
+                        previous.gameId = null;
+                        previous.emit("player:transferred");
+                        previous.disconnect(true);
+                    }
                     existingPlayer.socketId = socket.id;
                     existingPlayer.kicked   = false;          // если был кикнут – снимаем отметку
                     if (game.kickedPlayers) {

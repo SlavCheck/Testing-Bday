@@ -22,7 +22,7 @@ const MUSIC_BY_SCENE = {
     "snitch-theft": "verdict",
     "snitch-flight": "chase",
     "garland-fire": "spell",
-    "invisibility-cloak": "investigation",
+    "invisibility-cloak": "cloak-nocturne",
     "potion-recipe": "puzzle",
     "potion-negative-test": "puzzle",
     "tree-spell": "spell"
@@ -99,7 +99,8 @@ function setBackgroundMusic(track) {
 
 function updateScenePresentation(scene) {
     stopSortingEffect();
-    setBackgroundMusic(MUSIC_BY_SCENE[scene?.id] ?? MUSIC_BY_SCREEN[scene?.screen?.number] ?? null);
+    const trackId = scene?.type === "tree_recovery" ? "tree-spell" : scene?.id;
+    setBackgroundMusic(MUSIC_BY_SCENE[trackId] ?? MUSIC_BY_SCREEN[scene?.screen?.number] ?? null);
     const indicator = document.getElementById("miniGameSceneNumber");
     indicator.textContent = formatStoryScene(scene?.storyScene);
     indicator.classList.toggle("hidden", !scene?.storyScene);
@@ -192,15 +193,37 @@ function createPlayerId() {
         `player-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+const tabId = createPlayerId();
+const sessionLifetime = 24 * 60 * 60 * 1000;
+let joinedThisTab = false;
+
+function readPlayerSession() {
+    if (!gameId) return null;
+    const raw = localStorage.getItem(playerKey);
+    if (!raw) return null;
+    try {
+        const session = JSON.parse(raw);
+        if (typeof session?.id === "string" && session.id && session.expiresAt > Date.now()) return session;
+    } catch { /* Discard malformed records. */ }
+    localStorage.removeItem(playerKey);
+    return null;
+}
+
+function savePlayerSession(nickname) {
+    localStorage.setItem(playerKey, JSON.stringify({
+        id: playerId, nickname, owner: tabId, expiresAt: Date.now() + sessionLifetime
+    }));
+}
+
 function rememberPlayer(nickname) {
+    joinedThisTab = true;
     savedNickname = nickname;
-    sessionStorage.setItem(playerIdKey, playerId);
-    sessionStorage.setItem(nicknameKey, nickname);
+    savePlayerSession(nickname);
 }
 
 function forgetPlayer() {
-    sessionStorage.removeItem(playerIdKey);
-    sessionStorage.removeItem(nicknameKey);
+    if (readPlayerSession()?.id === playerId) localStorage.removeItem(playerKey);
+    joinedThisTab = false;
     savedNickname = null;
     playerId = createPlayerId();
     isRestoringGame = false;
@@ -442,10 +465,16 @@ const params =
     );
 
 const gameId = params.get("game")?.trim().toUpperCase();
-const playerIdKey = `starTestQuest_playerId:${gameId}`;
-const nicknameKey = `starTestQuest_nickname:${gameId}`;
-playerId = sessionStorage.getItem(playerIdKey) || createPlayerId();
-savedNickname = sessionStorage.getItem(nicknameKey);
+const playerKey = `starTestQuest_player:${gameId}`;
+// Migrate the current tab once when upgrading from tab-only sessions.
+const legacyId = `starTestQuest_playerId:${gameId}`;
+const legacyName = `starTestQuest_nickname:${gameId}`;
+const initialSession = readPlayerSession();
+playerId = initialSession?.id || sessionStorage.getItem(legacyId) || createPlayerId();
+savedNickname = initialSession ? initialSession.nickname : sessionStorage.getItem(legacyName);
+if (gameId && !initialSession && savedNickname) savePlayerSession(savedNickname);
+sessionStorage.removeItem(legacyId);
+sessionStorage.removeItem(legacyName);
 
 isRestoringGame =
     Boolean(
@@ -455,6 +484,21 @@ isRestoringGame =
     );
 
 isRestoredSession = isRestoringGame;
+
+const transferDialog = document.getElementById("sessionTransferred");
+transferDialog.addEventListener("cancel", event => event.preventDefault());
+document.getElementById("resumeHere").addEventListener("click", () => location.reload());
+function showTransferredSession() {
+    socket.disconnect();
+    isGamePaused = true;
+    stopSceneTimer();
+    stopSnitchFlight();
+    stopVoice();
+    welcomeVoice?.pause();
+    setBackgroundMusic(null);
+    if (!transferDialog.open) transferDialog.showModal();
+}
+socket.on("player:transferred", showTransferredSession);
 
 
 console.log(
@@ -1438,6 +1482,7 @@ function startSceneTimer(endsAt, serverNow = null) {
             );
 
         renderSceneTimerRemaining(remaining);
+        if (currentScene?.type === "tree_recovery") syncTreeRecovery(remaining);
         if (!isGamePaused) bugwartsFx.tick(remaining, musicContext);
         syncNovelTimeline();
 
@@ -1539,6 +1584,15 @@ function stopSceneTimer() {
 socket.on(
     "connect",
     () => {
+        const session = readPlayerSession();
+        if (joinedThisTab && session && session.owner !== tabId) {
+            showTransferredSession();
+            return;
+        }
+        if (session?.nickname) {
+            playerId = session.id;
+            savedNickname = session.nickname;
+        }
 
         console.log(
             "Socket подключён:",
@@ -1636,14 +1690,18 @@ function joinGame() {
     // Enter submits without the document click that normally unlocks audio.
     if (window.AudioContext && !musicContext) enableMusicOnGesture();
 
-    socket.emit(
-        "player:join_game",
-        {
-            gameId,
-            nickname,
-            playerId
-        }
-    );
+    // Reserve the shared ID before sending, even if two registration forms are open.
+    function submit() {
+        const session = readPlayerSession();
+        playerId = session?.id || playerId;
+        if (!session) savePlayerSession(null);
+        isRestoringGame = Boolean(session?.nickname);
+        socket.emit("player:join_game", {
+            gameId, nickname: session?.nickname || nickname, playerId, restoreOnly: isRestoringGame
+        });
+    }
+    if (navigator.locks) navigator.locks.request(playerKey, submit);
+    else submit();
 }
 
 
@@ -1991,7 +2049,7 @@ socket.on(
             renderVisualNovel(scene, false, status === "finished");
             return;
         }
-        if (scene.type === "tree_spell") {
+        if (scene.type === "tree_spell" || scene.type === "tree_recovery") {
             treeCurrentRole = treeRole;
             renderTreeSpell(treeRole);
             return;
@@ -2253,7 +2311,15 @@ function restoreGameControlsAfterResume() {
 socket.on(
     "player:join_error",
     ({ message }) => {
-        if (isRestoringGame) forgetPlayer();
+        if (isRestoringGame) {
+            const wasPlaying = joinedThisTab;
+            forgetPlayer();
+            // A player removed while offline may still have the lobby or scene open.
+            if (wasPlaying) {
+                location.reload();
+                return;
+            }
+        }
 
         console.error(
             "Ошибка входа:",
@@ -2912,6 +2978,19 @@ function assignedTreeWords(role) {
     return role?.words ?? (role?.word ? [role.word] : []);
 }
 
+const treeRecovery = document.getElementById("treeRecovery");
+function syncTreeRecovery(remainingMs) {
+    // Use the shared scene clock, including after a pause or reconnect.
+    const step = remainingMs > 5000 ? "error" : remainingMs > 2000 ? "backup" : "success";
+    if (treeRecovery.dataset.step === step) return;
+    treeRecovery.dataset.step = step;
+    const houses = Object.keys(HOUSE_CRESTS);
+    const solved = currentScene.solvedHouses;
+    document.getElementById("treeRecoveryCount").textContent =
+        `Восстановлено ключей: ${solved.length}/${houses.length}`;
+    renderTreeKeys({ solvedHouses: step === "success" ? houses : solved });
+}
+
 function renderTreeSpell(role) {
     stopSnitchFlight();
     for (const id of ["snitchMystery", "garlandFire", "cloakSearch", "potionRecipe", "potionNegativeTest"])
@@ -2919,7 +2998,16 @@ function renderTreeSpell(role) {
     dialoguePanel?.classList.add("hidden");
     bugSearch?.classList.add("hidden");
     charactersLayer?.replaceChildren();
-    document.getElementById("treeSpell")?.classList.remove("hidden");
+    const section = document.getElementById("treeSpell");
+    section.classList.remove("hidden");
+    const recovering = currentScene.type === "tree_recovery";
+    section.classList.toggle("recovering", recovering);
+    delete treeRecovery.dataset.step;
+    if (recovering) {
+        document.getElementById("treeSpellInput").blur();
+        syncTreeRecovery(currentScene.duration * 1000 - novelElapsedMs(currentScene));
+        return;
+    }
     if (role) treeCurrentRole = role;
     const current = treeCurrentRole;
     renderTreeKeys(current);
@@ -3648,7 +3736,7 @@ socket.on(
             renderVisualNovel(scene);
             return;
         }
-        if (scene.type === "tree_spell") {
+        if (scene.type === "tree_spell" || scene.type === "tree_recovery") {
             hideSceneTransition();
             renderTreeSpell();
             return;
