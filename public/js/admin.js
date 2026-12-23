@@ -176,6 +176,13 @@ function updateSceneControls(scene, status) {
 }
 
 const backToGames = document.getElementById("backToGames");
+const openObserver = document.getElementById("openObserver");
+openObserver.addEventListener("click", () => {
+    const url = new URL("/", location.origin);
+    url.searchParams.set("game", gameCodeElement.textContent);
+    url.searchParams.set("observer", "1");
+    window.open(url, "_blank", "noopener");
+});
 
 function showAdminGame(gameId, status = "lobby", gameType = "harry-potter") {
     adminGameTypeLabel.textContent = GAME_MODE_LABELS[gameType] || GAME_MODE_LABELS["harry-potter"];
@@ -186,6 +193,7 @@ function showAdminGame(gameId, status = "lobby", gameType = "harry-potter") {
     gameSection.classList.remove("hidden");
     const isLobby = status === "lobby";
     backToGames.dataset.status = status;
+    openObserver.classList.toggle("hidden", gameType === "classic");
     const paused = status === "paused";
     startGameButton.disabled = !isLobby;
     backToGames.classList.toggle("hidden", !isLobby && status !== "finished");
@@ -613,6 +621,8 @@ copyLobbyLinkButton.addEventListener(
 );
 function populateSceneSelect(phases = []) {
     const select = document.getElementById("devSceneSelect");
+    const shortcuts = document.getElementById("quickGames");
+    shortcuts.replaceChildren();
     select.replaceChildren();
     let group;
     let number;
@@ -625,21 +635,26 @@ function populateSceneSelect(phases = []) {
             select.appendChild(group);
         }
         group.appendChild(new Option(phase.title, phase.id));
+        if (phase.id.startsWith("novel-")) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.sceneId = phase.id;
+        button.style.padding = "10px";
+        button.textContent = `${shortcuts.childElementCount + 1}. ${phase.title}`;
+        button.addEventListener("click", () => jumpToScene(phase.id));
+        shortcuts.appendChild(button);
     }
 }
 
-document.getElementById("devSceneJump")?.addEventListener("click", () => {
-    const sceneId = document.getElementById("devSceneSelect").value;
+function jumpToScene(sceneId) {
+    document.getElementById("devSceneSelect").value = sceneId;
+    document.getElementById("devSceneStatus").textContent = "Переключаем сцену...";
     socket.emit("admin:jump_scene", { sceneId });
-});
-for (const [buttonId, sceneId] of [["devPotionIntro", "novel-12"], ["devPotionRecipe", "potion-recipe"], ["devNegativePotion", "potion-negative-test"]]) {
-    document.getElementById(buttonId)?.addEventListener("click", () => {
-        document.getElementById("devSceneSelect").value = sceneId;
-        const status = document.getElementById("devSceneStatus");
-        if (status) status.textContent = "Переключаем сцену...";
-        socket.emit("admin:jump_scene", { sceneId });
-    });
 }
+document.getElementById("devSceneJump").addEventListener("click", () => {
+    jumpToScene(document.getElementById("devSceneSelect").value);
+});
+document.getElementById("devPotionIntro").addEventListener("click", () => jumpToScene("novel-12"));
 socket.on("admin:jump_scene_result", ({ sceneId }) => {
     const status = document.getElementById("devSceneStatus");
     const select = document.getElementById("devSceneSelect");

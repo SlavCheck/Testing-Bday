@@ -3755,6 +3755,9 @@ button:disabled {
 }
 #treeKeys > div {
     position: relative;
+    display: grid;
+    place-items: center;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     width: min(21%, 10vh, 90px);
     aspect-ratio: 1;
     padding: 4px;
@@ -3763,6 +3766,7 @@ button:disabled {
     background: #081817aa;
 }
 #treeKeys img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -4292,3 +4296,95 @@ button:disabled {
     font: 700 16px system-ui, sans-serif;
     cursor: pointer;
 }
+#finaleCountdown:not(.hidden) ~ :is(.vn-top, .vn-dialogue) { display: none; }
+#finaleCountdown {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    pointer-events: none;
+    background: radial-gradient(circle, #15102199, #03091a66);
+}
+#finaleCountdown.hidden { display: none; }
+#finaleCountdown strong {
+    position: relative;
+    font: bold min(44vw, 42dvh)/1 Georgia, serif;
+    color: #fff3c2;
+    text-shadow: 0 0 .04em #ffce63, 0 0 .16em #d48d22, 0 0 .42em #ff950099;
+}
+#finaleCountdown.success {
+    background: radial-gradient(ellipse 80% 32% at center, #00160c80, #00160c40 55%, #000b071a);
+}
+#finaleCountdown.success strong {
+    font: 800 min(8.5vw, 16dvh)/1.2 Consolas, "Courier New", monospace;
+    letter-spacing: .06em;
+    white-space: nowrap;
+    color: #92f5af;
+    text-shadow: 0 2px 6px #00190f, 0 0 .12em #00c75588, 0 0 .32em #00ab4544;
+}
+#finaleCountdown.success .finale-rain {
+    position: absolute;
+    inset: 0;
+    opacity: .38;
+    display: grid;
+    grid-template-columns: repeat(40, minmax(0, 1fr));
+    mask-image: linear-gradient(#000, #0009 32%, transparent 48% 52%, #0009 68%, #000);
+}
+.finale-rain { display: none; }
+.finale-rain span {
+    position: relative;
+    transform: translateY(calc(var(--speed) * var(--fall, 0vh) - 65vh));
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font: bold clamp(10px, 2.5dvh, 30px)/1 monospace;
+    color: #20f479;
+    text-shadow: 0 0 6px #00cc55;
+    mask-image: linear-gradient(transparent, #0003 55%, #000);
+}
+@media (prefers-reduced-motion: reduce) {
+    #finaleCountdown.success .finale-rain { display: none; }
+}
+#observerAudio {
+    position: fixed;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10001;
+    padding: 10px 18px;
+    color: #ffda88;
+    background: #091224;
+    border: 1px solid #c7a566;
+    border-radius: 12px;
+    width: max-content;
+    max-width: 90vw;
+    cursor: pointer;
+}
+#observerLobby {
+    position: fixed;
+    inset: 0;
+    z-index: 9997;
+    display: grid;
+    place-items: center;
+    padding: 64px 16px 76px;
+    overflow-y: auto;
+    text-align: center;
+    color: #fff;
+    background: linear-gradient(#07112255, #071122c9), url("/assets/backgrounds/NewYearBG/hall_tech_new_year.png") center / cover;
+}
+#observerLobby > div {
+    width: min(100%, 1000px);
+    min-width: 0;
+    text-shadow: 0 2px 6px #000;
+}
+#observerLobby .bugwarts-entry-scene { margin: 18px auto; }
+#observerLobby h1 { font-size: clamp(26px, 4vw, 52px); color: #f5d18a; margin-bottom: 14px; }
+#observerStatus, #treeKeyCount { font-size: clamp(17px, 2vw, 24px); }
+#observerLobby.hidden, #treeKeyCount:empty,
+.observing :is(#treeSpellForm, #treeWordCard, #treeSpellFeedback, #cloakConfirm,
+    #cloakFeedback, #potionFeedback, #potionNegativeFeedback, #vnVoteStatus, #garlandFeedback),
+.observing .tree-spell-card > p {
+    display: none !important;
+}
+.observing [inert] { pointer-events: none; }

@@ -12,7 +12,7 @@
 
     <title>Багвартс: Новогодний релиз</title>
 
-    <link rel="stylesheet" href="/css/style.css?v=20261218-recovery">
+    <link rel="stylesheet" href="/css/style.css?v=finale-glass">
 
 </head>
 
@@ -40,6 +40,13 @@
         
         </div>
 
+        <button id="observerAudio" class="hidden" type="button">Начать показ с озвучкой</button>
+        <section id="observerLobby" class="hidden" aria-live="polite">
+            <div>
+                <h1>Багвартс: Новогодний релиз</h1>
+                <p id="observerStatus">Подключаемся к турниру…</p>
+            </div>
+        </section>
         <section id="joinScreen">
 
             <h1>Багвартс: Новогодний релиз</h1>
@@ -235,6 +242,10 @@
 
     <section id="visualNovel" class="visual-novel hidden" aria-label="Графическая новелла">
       <div class="vn-background" id="vnBackground"></div>
+      <div id="finaleCountdown" class="hidden">
+        <div class="finale-rain" aria-hidden="true"></div>
+        <strong role="status" aria-atomic="true"></strong>
+      </div>
       <div class="vn-top"><span id="vnSceneTitle"></span></div>
       <section id="vnAwards" class="vn-awards hidden" aria-label="Итоги турнира факультетов"></section>
       <div id="vnVote" class="vn-vote hidden" role="group" aria-labelledby="vnVoteTitle" aria-describedby="vnVoteHint">
@@ -263,6 +274,7 @@
       <div class="tree-spell-card">
         <h1>Собери заклинание</h1>
         <div id="treeKeys" aria-label="Ключи факультетов" role="group"></div>
+        <div id="treeKeyCount" role="status"></div>
         <div id="treeRecovery" role="status" aria-atomic="true">
           <div data-step="error">
             <h2>CHRISTMAS DEPLOYMENT FAILED</h2>
@@ -492,7 +504,7 @@
     <!-- Наш JavaScript -->
 
     <script src="/js/bugwarts-effects.js?v=20261217-static"></script>
-    <script src="/js/app.js?v=20261218-recovery"></script>
+    <script src="/js/app.js?v=finale-countdown"></script>
 
 </body>
 

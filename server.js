@@ -23,7 +23,7 @@ const novelAudioDurations = require("./game/scenes/novel-audio-durations.json");
 // Screen 3 changes scene at the system failure. Other splits surround minigames.
 const NOVEL_SPLITS = {3:7,7:2,9:4,11:3,13:1,15:1,17:5};
 const FINALE_HOUSE_CRESTS = 9;
-const FINALE_TREE_LIGHTS = 16;
+const FINALE_TREE_LIGHTS = 12;
 const finaleBeats = novelScript[16].beats;
 const treeHouseAnnouncements = {
     gryffindor: finaleBeats[5],
@@ -51,13 +51,14 @@ function dialoguePart(number, part = 0) {
 function dialogue(id, parts, details = {}) {
     const first = parts[0].screen;
     const beats = parts.flatMap(part => part.beats);
+    const outroMs = details.finale ? details.finale.seconds * 1000 + details.finale.successMs : 3000;
     let elapsed = 0;
     const beatStartsMs = beats.map((beat, index) => {
         const start = elapsed;
         const reading = Math.max(2200, Math.ceil(beat.text.length * 1000 / 20) + 350);
         const voice = novelAudioDurations[beat.voice] ?? 0;
         const sound = novelAudioDurations[beat.sound] ?? 0;
-        elapsed += Math.max(reading, voice, sound) + (index === beats.length - 1 ? 3000 : voice ? 1000 : 0);
+        elapsed += Math.max(reading, voice, sound) + (index === beats.length - 1 ? outroMs : voice ? 1000 : 0);
         return start;
     });
     return {
@@ -111,7 +112,9 @@ const story = [
     { title: "Восстановление праздничной магии", phases: [
         dialogue("novel-16", [dialoguePart(16), dialoguePart(17)]),
         treeSpell,
-        dialogue("novel-17-after", [dialoguePart(17, 1)], { title: "Обратный отсчёт" })
+        dialogue("novel-17-after", [dialoguePart(17, 1)], {
+            title: "Обратный отсчёт", finale: { seconds: 3, successMs: 2000 }
+        })
     ] },
     { title: "Магия восстановлена", phases: [
         dialogue("novel-17-restored", [dialoguePart(17, 2)], {
@@ -729,7 +732,7 @@ function generateGameCode() {
 // -------------------------------------------------
 // SEND PLAYER STATE (для восстановления)
 // -------------------------------------------------
-function sendPlayerState(socket, game, player) {
+function sendPlayerState(socket, game, player = {}) {
     socket.emit("player:restore_state", {
         gameId: game.id,
     
@@ -749,7 +752,9 @@ function sendPlayerState(socket, game, player) {
         cloakAnswer: player.cloakAnswer ?? null,
         potionAnswer: player.potionAnswer || [],
         negativePotionAnswer: player.negativePotionAnswer || [],
-        treeRole: game.currentScene?.id === "tree-spell" ? treeRole(game, player) : null,
+        treeRole: game.currentScene?.id !== "tree-spell" ? null : socket.data.observer
+            ? { solvedHouses: Object.keys(game.treeTeams).filter(id => game.treeTeams[id].solved) }
+            : treeRole(game, player),
     
         sceneState: player.sceneState,
     
@@ -1558,6 +1563,21 @@ function finishSceneVoting(game, scene) {
 // --------------------------------------------------
 
 io.on("connection", (socket) => {
+    // Observers only receive room broadcasts. Never register player/admin
+    // commands, assign a house or replace the controlling admin socket.
+    const auth = socket.handshake.auth;
+    if (auth?.observer === true) {
+        const game = games.get(auth.gameId);
+        if (!game || game.gameType === "classic" || !isValidAdminToken(game, auth.adminToken)) {
+            socket.emit("observer:error");
+            socket.disconnect(true);
+            return;
+        }
+        socket.data.observer = true;
+        socket.join(`game_${game.id}`);
+        sendPlayerState(socket, game);
+        return;
+    }
 
     console.log(
         "Подключение:",

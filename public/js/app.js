@@ -1,4 +1,13 @@
-const socket = io();
+const params = new URLSearchParams(location.search);
+const gameId = params.get("game")?.trim().toUpperCase();
+const observing = params.get("observer") === "1";
+function observerAuth(done) {
+    let session;
+    try { session = JSON.parse(localStorage.getItem("testingBday_adminSession")); }
+    catch { /* The server will reject a missing session. */ }
+    done({ observer: true, gameId, adminToken: session?.gameId === gameId ? session?.adminToken : null });
+}
+const socket = observing ? io({ auth: observerAuth }) : io();
 
 // ==================================================
 // VOICE
@@ -459,31 +468,62 @@ const characterName =
 // GAME CODE FROM URL
 // ==================================================
 
-const params =
-    new URLSearchParams(
-        window.location.search
-    );
-
-const gameId = params.get("game")?.trim().toUpperCase();
 const playerKey = `starTestQuest_player:${gameId}`;
-// Migrate the current tab once when upgrading from tab-only sessions.
-const legacyId = `starTestQuest_playerId:${gameId}`;
-const legacyName = `starTestQuest_nickname:${gameId}`;
-const initialSession = readPlayerSession();
-playerId = initialSession?.id || sessionStorage.getItem(legacyId) || createPlayerId();
-savedNickname = initialSession ? initialSession.nickname : sessionStorage.getItem(legacyName);
-if (gameId && !initialSession && savedNickname) savePlayerSession(savedNickname);
-sessionStorage.removeItem(legacyId);
-sessionStorage.removeItem(legacyName);
+const observerLobby = document.getElementById("observerLobby");
+const observerAudio = document.getElementById("observerAudio");
+let observerInLobby = false;
+function showObserverWelcomeButton() {
+    if (!observerInLobby) return;
+    observerAudio.textContent = welcomeVoice.ended ? "Повторить приветствие с озвучкой" : "Начать показ с озвучкой";
+    observerAudio.classList.remove("hidden");
+}
+if (observing) {
+    document.body.classList.add("observing");
+    observerAudio.addEventListener("click", () => {
+        observerAudio.classList.add("hidden");
+        const alreadyEnabled = voiceEnabled;
+        if (!voiceEnabled) document.getElementById("voiceToggle").click();
+        if (observerInLobby) {
+            welcomeVoice.currentTime = 0;
+            welcomeVoice.play().catch(showObserverWelcomeButton);
+        } else if (alreadyEnabled && !isGamePaused && currentScene?.type === "visual_novel" &&
+            !document.querySelector("#visualNovel .vn-dialogue").classList.contains("hidden") &&
+            (!currentVoice || currentVoice.paused)) playNovelBeatVoice(currentScene);
+    });
+    welcomeVoice.addEventListener("ended", showObserverWelcomeButton);
+    welcomeVoice.addEventListener("pause", showObserverWelcomeButton);
+    joinScreen.classList.add("hidden");
+    observerLobby.classList.remove("hidden");
+    document.title = "Багвартс · Наблюдатель";
+    for (const id of ["vnVoteOptions", "snitchFlightArena", "garlandOptions", "cloakSearch",
+        "potionIngredients", "potionNegativeOptions", "treeSpellForm", "snitchSuspects"]) {
+        document.getElementById(id).inert = true;
+    }
+    socket.on("observer:error", () => {
+        observerInLobby = false;
+        welcomeVoice.pause();
+        observerAudio.classList.add("hidden");
+        observerLobby.classList.remove("hidden");
+        document.getElementById("observerStatus").textContent =
+            "Нет доступа к игре. Откройте режим наблюдателя из админки в этом же браузере.";
+    });
+} else {
+    initPlayerSession();
+}
 
-isRestoringGame =
-    Boolean(
-        gameId &&
-        playerId &&
-        savedNickname
-    );
-
-isRestoredSession = isRestoringGame;
+function initPlayerSession() {
+    // Migrate the current tab once when upgrading from tab-only sessions.
+    const legacyId = `starTestQuest_playerId:${gameId}`;
+    const legacyName = `starTestQuest_nickname:${gameId}`;
+    const initialSession = readPlayerSession();
+    playerId = initialSession?.id || sessionStorage.getItem(legacyId) || createPlayerId();
+    savedNickname = initialSession ? initialSession.nickname : sessionStorage.getItem(legacyName);
+    if (gameId && !initialSession && savedNickname) savePlayerSession(savedNickname);
+    sessionStorage.removeItem(legacyId);
+    sessionStorage.removeItem(legacyName);
+    isRestoringGame = Boolean(gameId && playerId && savedNickname);
+    isRestoredSession = isRestoringGame;
+}
 
 const transferDialog = document.getElementById("sessionTransferred");
 transferDialog.addEventListener("cancel", event => event.preventDefault());
@@ -1584,6 +1624,7 @@ function stopSceneTimer() {
 socket.on(
     "connect",
     () => {
+        if (observing) return;
         const session = readPlayerSession();
         if (joinedThisTab && session && session.owner !== tabId) {
             showTransferredSession();
@@ -1656,6 +1697,7 @@ nicknameInput.addEventListener(
 );
 
 function joinGame() {
+    if (observing) return;
 
     console.log(
         "Попытка входа в игру"
@@ -1918,7 +1960,33 @@ socket.on(
         kickedScreen?.classList.add("hidden");
         gameScreen?.classList.remove("hidden");
 
-        showAssignedGroup(house, team, gameType);
+        if (observing) {
+            observerInLobby = status === "lobby";
+            observerLobby.classList.toggle("hidden", !observerInLobby);
+            if (!observerInLobby) {
+                welcomeVoice.pause();
+                observerAudio.textContent = "Включить озвучку";
+                observerAudio.classList.toggle("hidden", Boolean(musicContext) || status === "finished");
+            }
+            stopVoice();
+            stopSnitchFlight();
+            stopSceneTimer();
+            if (isGamePaused && status !== "paused") hideGamePause();
+            for (const id of ["visualNovel", "treeSpell", "garlandFire", "potionRecipe", "potionNegativeTest", "cloakSearch"]) {
+                document.getElementById(id).classList.add("hidden");
+            }
+            if (observerInLobby) {
+                gameScreen.classList.add("hidden");
+                const statusLine = document.getElementById("observerStatus");
+                const intro = joinScreen.querySelector(".bugwarts-entry-scene");
+                if (intro) statusLine.before(intro);
+                statusLine.textContent = "Ждём начала Турнира Четырёх Факультетов";
+                if (welcomeVoice.paused) showObserverWelcomeButton();
+                return;
+            }
+        } else {
+            showAssignedGroup(house, team, gameType);
+        }
         if (status === "lobby") {
             gameScreen?.classList.add("hidden");
             waitingScreen?.classList.remove("hidden");
@@ -2741,6 +2809,55 @@ function novelElapsedMs(scene) {
     return remaining === null ? 0 : Math.max(0, scene.duration * 1000 - remaining);
 }
 
+// Derive the entire finale from the scene clock, including on pause and rejoin.
+const finaleLayer = document.getElementById("finaleCountdown");
+const finaleLabel = finaleLayer.querySelector("strong");
+const finaleRain = finaleLayer.querySelector(".finale-rain");
+let finaleFrame = null;
+
+function prepareFinaleRain() {
+    if (finaleRain.childElementCount || reducedEffects.matches) return;
+    const glyphs = "0101アイウエオカキクケコ0123456789";
+    for (let i = 0; i < 40; i++) {
+        const column = document.createElement("span");
+        column.textContent = Array.from({ length: 42 }, () =>
+            glyphs[Math.floor(Math.random() * glyphs.length)]).join("");
+        column.style.setProperty("--speed", 0.6 + Math.random());
+        column.style.top = -Math.random() * 110 + "%";
+        finaleRain.appendChild(column);
+    }
+}
+
+function syncFinale(scene) {
+    cancelAnimationFrame(finaleFrame);
+    const config = scene.screen?.finale;
+    if (!config || scene !== currentScene) {
+        finaleLayer.classList.add("hidden");
+        return;
+    }
+    if (!isGamePaused) finaleFrame = requestAnimationFrame(() => syncFinale(scene));
+    const remaining = scene.duration * 1000 - novelElapsedMs(scene);
+    const countdown = remaining - config.successMs;
+    const visible = countdown <= config.seconds * 1000;
+    finaleLayer.classList.toggle("hidden", !visible);
+    if (!visible) return;
+
+    const success = countdown <= 0;
+    const number = Math.ceil(countdown / 1000);
+    const label = success ? "BUILD SUCCESSFUL" : String(number);
+    if (finaleLabel.textContent !== label) {
+        finaleLabel.textContent = label;
+        finaleLayer.classList.toggle("success", success);
+        if (success) prepareFinaleRain();
+    }
+    const progress = success ? 1 - remaining / config.successMs : number - countdown / 1000;
+    const opacity = Math.min(1, progress * 7, (1 - progress) * 5);
+    finaleLabel.style.opacity = reducedEffects.matches ? 1 : opacity;
+    finaleLabel.style.transform = reducedEffects.matches || success
+        ? "none" : `scale(${0.54 + 0.8 * Math.sqrt(progress)})`;
+    if (success) finaleRain.style.setProperty("--fall", progress * 100 + "vh");
+}
+
 function scheduledNovelBeat(scene) {
     const elapsed = novelElapsedMs(scene);
     return Math.max(0, scene.beatStartsMs.findLastIndex(start => start <= elapsed));
@@ -2757,6 +2874,7 @@ function syncNovelTimeline() {
 }
 
 function playNovelBeatVoice(scene) {
+    if (scene.screen?.finale && !finaleLayer.classList.contains("hidden")) return;
     const beat = scene.screen.beats[vnBeatIndex];
     if (!beat || (scene.novelVoting && vnBeatIndex === scene.screen.beats.length - 1)) {
         stopVoice();
@@ -2834,6 +2952,7 @@ function renderVisualNovel(scene, preserve = false, finished = false) {
     charactersLayer?.replaceChildren();
     const visualNovel = document.getElementById("visualNovel");
     visualNovel.classList.remove("hidden");
+    syncFinale(scene);
     visualNovel.querySelector(".vn-dialogue").classList.toggle("hidden", finished);
     visualNovel.querySelector(".vn-top").classList.toggle("hidden", finished);
     document.getElementById("vnSceneTitle").textContent = scene.novelVoting ? "" : scene.storyScene?.title || screen.title;
@@ -2966,6 +3085,10 @@ function renderTreeKeys(role) {
             treeKeys.append(key);
         }
     }
+    if (observing) {
+        document.getElementById("treeKeyCount").textContent =
+            `Восстановлено ключей: ${role?.solvedHouses?.length ?? 0} из ${treeKeys.childElementCount}`;
+    }
     for (const key of treeKeys.children) {
         const house = key.dataset.house;
         const lit = role?.solvedHouses?.includes(house) || (role?.house === house && role.solved);
@@ -3006,6 +3129,12 @@ function renderTreeSpell(role) {
     if (recovering) {
         document.getElementById("treeSpellInput").blur();
         syncTreeRecovery(currentScene.duration * 1000 - novelElapsedMs(currentScene));
+        return;
+    }
+    if (observing) {
+        treeCurrentRole = { solvedHouses: role?.solvedHouses ?? [] };
+        document.getElementById("treeHouseAnnouncements").replaceChildren();
+        renderTreeKeys(treeCurrentRole);
         return;
     }
     if (role) treeCurrentRole = role;
@@ -3655,6 +3784,10 @@ socket.on("snitch:answer_saved", ({ suspectId }) => {
 socket.on(
     "game:started",
     ({ scene, timer }) => {
+        if (observerInLobby && musicContext) observerAudio.classList.add("hidden");
+        observerInLobby = false;
+        observerAudio.textContent = "Включить озвучку";
+        observerLobby.classList.add("hidden");
 
         console.log(
             "Получена новая сцена:",
@@ -4167,6 +4300,7 @@ socket.on(
         }
 
         if (currentScene?.type === "visual_novel" || currentScene?.novelVoting) {
+            if (currentScene.screen?.finale) syncFinale(currentScene);
             playNovelBeatVoice(currentScene);
         }
     }

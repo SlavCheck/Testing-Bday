@@ -72,6 +72,7 @@
         >
 
         <button id="backToGames" class="copy-button" type="button" style="margin-bottom:16px">← Назад к выбору игры</button>
+        <button id="openObserver" class="copy-button hidden" type="button" style="margin-bottom:16px">Открыть режим наблюдателя ↗</button>
         <p id="adminGameTypeLabel" style="font-weight:700;margin:0 0 14px"></p>
         <div class="game-code">
 
@@ -200,11 +201,10 @@
                 <select id="devSceneSelect" aria-label="Выбрать сцену или этап" style="padding:10px;margin-right:8px">
                 </select>
                 <button id="devSceneJump" type="button" style="padding:10px">Перейти</button>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-                    <button id="devPotionIntro" type="button" style="padding:10px">🧪 К зельеварению</button>
-                    <button id="devPotionRecipe" type="button" style="padding:10px">📜 Сразу к рецепту</button>
-                    <button id="devNegativePotion" type="button" style="padding:10px">🧪 К негативным тестам</button>
-                </div>
+                <h3 id="quickGamesTitle" style="margin:18px 0 8px;font-size:16px">Быстрый переход к мини-играм</h3>
+                <div id="quickGames" role="group" aria-labelledby="quickGamesTitle"
+                     style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px"></div>
+                <button id="devPotionIntro" type="button" style="padding:10px;margin-top:12px">🧪 Вступление к зельеварению</button>
                 <p id="devSceneStatus" aria-live="polite"></p>
             </fieldset>
         </section>
@@ -215,7 +215,7 @@
 
     <script src="/socket.io/socket.io.js"></script>
 
-    <script src="/js/admin.js?v=new-game"></script>
+    <script src="/js/admin.js?v=quick-games"></script>
 
 </body>
 
